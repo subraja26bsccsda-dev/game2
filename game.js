@@ -557,6 +557,7 @@ const gameState = {
   failureReason: null,
   currentLevel: 1,
   score: 0,
+  completion: null,
   player: {
     x: 72,
     y: GROUND_Y - PLAYER_HEIGHT,
@@ -746,7 +747,9 @@ const audioMuted = document.getElementById("audio-muted");
 const audioStatus = document.getElementById("audio-status");
 const resultsTitle = document.getElementById("results-title");
 const resultsCopy = document.getElementById("results-copy");
+const resultsStats = document.getElementById("results-stats");
 const nextLevelButton = document.getElementById("next-level-button");
+const progressStatus = document.getElementById("progress-status");
 if (
   !(audioVolume instanceof HTMLInputElement) ||
   !(audioVolumeValue instanceof HTMLOutputElement) ||
@@ -754,10 +757,25 @@ if (
   !(audioStatus instanceof HTMLElement) ||
   !(resultsTitle instanceof HTMLElement) ||
   !(resultsCopy instanceof HTMLElement) ||
-  !(nextLevelButton instanceof HTMLButtonElement)
+  !(resultsStats instanceof HTMLElement) ||
+  !(nextLevelButton instanceof HTMLButtonElement) ||
+  !(progressStatus instanceof HTMLElement)
 ) {
   throw new Error("Required menu, audio, or results controls were not found.");
 }
+const levelSelectButtons = Array.from(
+  menuPanels.get("level-select")?.querySelectorAll("button[data-level]") ?? [],
+);
+if (
+  levelSelectButtons.length !== 5 ||
+  levelSelectButtons.some((button) => !(button instanceof HTMLButtonElement))
+) {
+  throw new Error("The level-selection menu must contain five level buttons.");
+}
+const PROGRESS_STORAGE_KEY = "symmetry-shard-bellows.progress.v1";
+let progressStatusMessage = "";
+const playerProgress = loadProgress();
+updateProgressDisplay();
 let currentMenuScreen = "main-menu";
 const audioState = {
   context: null,
@@ -862,6 +880,186 @@ const symmetryAxisIndicators = gameState.symmetryAxes.map((axis, index) => {
 
 let previousFrameTime = 0;
 
+function defaultProgress() {
+  return {
+    unlockedLevel: 1,
+    completedLevels: [],
+    bestScores: {},
+    bestTimes: {},
+  };
+}
+
+function readProgressValues(values) {
+  if (values === undefined || values === null) return {};
+  if (typeof values !== "object" || Array.isArray(values)) {
+    throw new Error("Saved level statistics are invalid.");
+  }
+
+  const result = {};
+  for (const [levelKey, value] of Object.entries(values)) {
+    const level = Number(levelKey);
+    if (
+      Number.isInteger(level) &&
+      level >= 1 &&
+      level <= 5 &&
+      Number.isFinite(value) &&
+      value >= 0
+    ) {
+      result[level] = value;
+    }
+  }
+  return result;
+}
+
+function loadProgress() {
+  try {
+    const savedProgress = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (savedProgress === null) return defaultProgress();
+
+    const parsed = JSON.parse(savedProgress);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      parsed.version !== 1 ||
+      !Number.isInteger(parsed.unlockedLevel) ||
+      parsed.unlockedLevel < 1 ||
+      parsed.unlockedLevel > 5 ||
+      !Array.isArray(parsed.completedLevels)
+    ) {
+      throw new Error("Saved progress has an unsupported format.");
+    }
+
+    const completedLevels = Array.from(
+      new Set(
+        parsed.completedLevels.filter(
+          (level) => Number.isInteger(level) && level >= 1 && level <= 5,
+        ),
+      ),
+    ).sort((first, second) => first - second);
+    const nextAvailableLevel = completedLevels.reduce(
+      (highest, level) => Math.max(highest, Math.min(5, level + 1)),
+      1,
+    );
+    return {
+      unlockedLevel: Math.max(parsed.unlockedLevel, nextAvailableLevel),
+      completedLevels,
+      bestScores: readProgressValues(parsed.bestScores),
+      bestTimes: readProgressValues(parsed.bestTimes),
+    };
+  } catch {
+    progressStatusMessage =
+      "Saved progress could not be loaded. This browser may block local storage.";
+    return defaultProgress();
+  }
+}
+
+function formatElapsedTime(seconds) {
+  const totalSeconds = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(totalSeconds / 60);
+  return `${minutes}:${String(totalSeconds % 60).padStart(2, "0")}`;
+}
+
+function updateLevelSelectMenu() {
+  for (const button of levelSelectButtons) {
+    if (!(button instanceof HTMLButtonElement)) continue;
+    const level = Number(button.dataset.level);
+    const title = button.querySelector("strong");
+    const state = button.querySelector(".level-unlock-state");
+    if (!(title instanceof HTMLElement) || !(state instanceof HTMLElement)) {
+      throw new Error(`Level ${level} is missing its selection details.`);
+    }
+
+    const locked = level > playerProgress.unlockedLevel;
+    const bestScore = playerProgress.bestScores[level];
+    const bestTime = playerProgress.bestTimes[level];
+    const record = [
+      bestScore === undefined ? "" : `BEST ${bestScore.toLocaleString()} PTS`,
+      bestTime === undefined ? "" : formatElapsedTime(bestTime),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    button.disabled = locked;
+    button.dataset.locked = String(locked);
+    state.textContent = locked
+      ? `LOCKED · COMPLETE LEVEL ${level - 1}`
+      : playerProgress.completedLevels.includes(level)
+        ? `COMPLETED${record ? ` · ${record}` : ""}`
+        : "UNLOCKED";
+    button.setAttribute(
+      "aria-label",
+      `${title.textContent}, level ${level}, ${
+        locked ? `locked until level ${level - 1} is completed` : "unlocked"
+      }${record ? `, ${record}` : ""}`,
+    );
+  }
+}
+
+function updateProgressDisplay() {
+  progressStatus.textContent =
+    progressStatusMessage ||
+    `${playerProgress.completedLevels.length}/5 completed · Level ${playerProgress.unlockedLevel} unlocked`;
+  updateLevelSelectMenu();
+}
+
+function saveProgress() {
+  try {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        unlockedLevel: playerProgress.unlockedLevel,
+        completedLevels: playerProgress.completedLevels,
+        bestScores: playerProgress.bestScores,
+        bestTimes: playerProgress.bestTimes,
+      }),
+    );
+    progressStatusMessage = "";
+  } catch {
+    progressStatusMessage =
+      "Progress could not be saved. This browser may block local storage.";
+  }
+  updateProgressDisplay();
+}
+
+function recordLevelCompletion() {
+  const level = gameState.currentLevel;
+  const duration = LEVEL_RULES[level].duration;
+  const completionTime = Math.max(
+    0,
+    Math.min(duration, duration - gameState.timers.countdown),
+  );
+  const remainingTimeBonus = Math.floor(
+    Math.max(0, gameState.timers.countdown),
+  ) * 10;
+  const levelBonus = level * 250;
+  gameState.score += levelBonus + remainingTimeBonus;
+  gameState.completion = {
+    level,
+    timeSeconds: completionTime,
+    score: gameState.score,
+    timeBonus: remainingTimeBonus,
+  };
+
+  if (!playerProgress.completedLevels.includes(level)) {
+    playerProgress.completedLevels.push(level);
+    playerProgress.completedLevels.sort((first, second) => first - second);
+  }
+  playerProgress.unlockedLevel = Math.max(
+    playerProgress.unlockedLevel,
+    Math.min(5, level + 1),
+  );
+  playerProgress.bestScores[level] = Math.max(
+    playerProgress.bestScores[level] ?? 0,
+    gameState.score,
+  );
+  playerProgress.bestTimes[level] = Math.min(
+    playerProgress.bestTimes[level] ?? duration,
+    completionTime,
+  );
+  saveProgress();
+}
+
 function showNavigationScreen(screen, focus = true) {
   currentMenuScreen = screen;
   gameShell.dataset.screen = screen;
@@ -899,6 +1097,9 @@ function updateResultsMenu() {
       ? "Every hearth is synchronized. The rose window shines as one."
       : `Level ${gameState.currentLevel} complete. Continue your journey or replay this level.`
     : gameState.interaction.message || "The forge fell silent. Try again.";
+  resultsStats.textContent = gameState.completion
+    ? `COMPLETION TIME ${formatElapsedTime(gameState.completion.timeSeconds)} · SCORE ${gameState.completion.score.toLocaleString()}`
+    : `SCORE ${gameState.score.toLocaleString()}`;
   nextLevelButton.hidden = !won || gameState.currentLevel >= 5;
   const retryButton = menuPanels
     .get("results")
@@ -1395,6 +1596,7 @@ function startLevel(level) {
   gameState.currentLevel = level;
   gameState.status = "playing";
   gameState.failureReason = null;
+  gameState.completion = null;
   const rules = LEVEL_RULES[Math.min(Math.max(1, level), 5)];
   const unstableTileIds = getUnstableFloorTileIds(level);
   gameState.platforms = getLevelPlatforms(level);
@@ -2295,6 +2497,7 @@ function updateObjectives(deltaTime = 0) {
         ? "Ultimate symmetry restored! Press R to replay Level 5."
         : "Forge mastered! Press Enter for the next level.";
     gameState.timers.interactionMessage = 0;
+    recordLevelCompletion();
     playGameSound("complete");
   }
 }

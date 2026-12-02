@@ -452,6 +452,9 @@
             </button>
           </div>
           <p class="menu-footnote">Move A/D · Jump W or Space · Interact E · Pause P</p>
+          <p id="progress-status" class="progress-status" role="status" aria-live="polite">
+            Progress is saved in this browser when a level is completed.
+          </p>
         </div>
       </section>
       <section
@@ -468,19 +471,19 @@
           <h2 id="level-select-title">Select a level</h2>
           <div class="level-select-grid">
             <button class="menu-button level-button" type="button" data-action="start-level" data-level="1">
-              <span>01</span><strong>The Awakening Forge</strong><small>Learn the bellows</small>
+              <span>01</span><strong>The Awakening Forge</strong><small>Learn the bellows</small><small class="level-unlock-state"></small>
             </button>
             <button class="menu-button level-button" type="button" data-action="start-level" data-level="2">
-              <span>02</span><strong>Misaligned Axes</strong><small>Mind the collapsing floor</small>
+              <span>02</span><strong>Misaligned Axes</strong><small>Mind the collapsing floor</small><small class="level-unlock-state"></small>
             </button>
             <button class="menu-button level-button" type="button" data-action="start-level" data-level="3">
-              <span>03</span><strong>Fractured Symmetry</strong><small>Balance three hearths</small>
+              <span>03</span><strong>Fractured Symmetry</strong><small>Balance three hearths</small><small class="level-unlock-state"></small>
             </button>
             <button class="menu-button level-button" type="button" data-action="start-level" data-level="4">
-              <span>04</span><strong>Chaos of the Shattered Forge</strong><small>Race the shifting pathways</small>
+              <span>04</span><strong>Chaos of the Shattered Forge</strong><small>Race the shifting pathways</small><small class="level-unlock-state"></small>
             </button>
             <button class="menu-button level-button" type="button" data-action="start-level" data-level="5">
-              <span>05</span><strong>The Final Symmetry Collapse</strong><small>Attempt the ultimate sync</small>
+              <span>05</span><strong>The Final Symmetry Collapse</strong><small>Attempt the ultimate sync</small><small class="level-unlock-state"></small>
             </button>
           </div>
           <button class="menu-button menu-button-secondary" type="button" data-action="main-menu">
@@ -582,6 +585,7 @@
           <p class="menu-eyebrow">The forge answers</p>
           <h2 id="results-title">Level complete</h2>
           <p id="results-copy" class="menu-description"></p>
+          <p id="results-stats" class="results-stats"></p>
           <div class="menu-actions">
             <button
               id="next-level-button"
