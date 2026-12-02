@@ -18,10 +18,12 @@ const PLATFORMS = [
   { x: 815, y: 520, width: 250 },
 ];
 const FORGE_COLLIDER = { x: 527, y: 482, width: 226, height: 168 };
+const EAST_HEARTH_COLLIDER = { x: 885, y: 458, width: 90, height: 62 };
 const SOLID_COLLIDERS = [
   ...PLATFORMS.map((platform) => ({ ...platform, height: 33 })),
   { x: 0, y: GROUND_Y, width: GAME_WIDTH, height: GAME_HEIGHT - GROUND_Y },
   FORGE_COLLIDER,
+  EAST_HEARTH_COLLIDER,
   { x: -PLAYER_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
   { x: GAME_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
 ];
@@ -53,10 +55,16 @@ const BELLOWS_LAYOUT = [
 ];
 const INTERACTABLES = [
   {
-    id: "forge",
-    label: "forge",
+    id: "hearth-west",
+    label: "crown hearth",
     type: "forge",
     bounds: { x: 475, y: 548, width: 330, height: 102 },
+  },
+  {
+    id: "hearth-east",
+    label: "ember hearth",
+    type: "forge",
+    bounds: { x: 825, y: 430, width: 170, height: 90 },
   },
   ...BELLOWS_LAYOUT.map(({ id, label, bounds }) => ({
     id,
@@ -95,8 +103,28 @@ const gameState = {
     maxHealth: 100,
   },
   forges: [
-    { id: "hearth", label: "Hearth", temperature: 620, targetTemperature: 900 },
-    { id: "anvil", label: "Anvil", temperature: 280, targetTemperature: 520 },
+    {
+      id: "hearth-west",
+      label: "Crown Hearth",
+      temperature: 620,
+      minTemperature: 100,
+      maxTemperature: 1500,
+      targetTemperature: 900,
+      overheatTemperature: 1080,
+      coolingRate: 6,
+      status: "insufficient",
+    },
+    {
+      id: "hearth-east",
+      label: "Ember Hearth",
+      temperature: 280,
+      minTemperature: 100,
+      maxTemperature: 1500,
+      targetTemperature: 520,
+      overheatTemperature: 700,
+      coolingRate: 9,
+      status: "insufficient",
+    },
   ],
   bellows: BELLOWS_LAYOUT.map((bellows) => ({
     ...bellows,
@@ -112,6 +140,7 @@ const gameState = {
     pressure: 0,
     maxPressure: 100,
     connectedBellowsIds: BELLOWS_LAYOUT.map((bellows) => bellows.id),
+    connectedForgeIds: ["hearth-west", "hearth-east"],
   },
   symmetryAxes: [
     { x: 640, y: 250, angle: 0 },
@@ -147,6 +176,30 @@ const gameState = {
   feedback: { forgePulse: 0 },
 };
 const player = gameState.player;
+const temperaturePanel = document.getElementById("temperature-panel");
+const temperatureWarning = document.getElementById("temperature-warning");
+if (
+  !(temperaturePanel instanceof HTMLElement) ||
+  !(temperatureWarning instanceof HTMLElement)
+) {
+  throw new Error("Required forge temperature indicators were not found.");
+}
+
+const forgeIndicators = gameState.forges.map((forge) => {
+  const card = document.getElementById(`${forge.id}-card`);
+  const value = document.getElementById(`${forge.id}-temperature`);
+  const meter = document.getElementById(`${forge.id}-meter`);
+  const status = document.getElementById(`${forge.id}-status`);
+  if (
+    !(card instanceof HTMLElement) ||
+    !(value instanceof HTMLOutputElement) ||
+    !(meter instanceof HTMLProgressElement) ||
+    !(status instanceof HTMLElement)
+  ) {
+    throw new Error(`Temperature indicators for "${forge.id}" were not found.`);
+  }
+  return { forge, card, value, meter, status };
+});
 
 let previousFrameTime = 0;
 
@@ -223,19 +276,34 @@ function startLevel(level) {
   }
   gameState.forgeNetwork.pressure = 0;
   gameState.forges[0].temperature = 620;
-  gameState.forges[0].targetTemperature = 900 + (level - 1) * 120;
+  gameState.forges[0].targetTemperature = Math.min(
+    gameState.forges[0].maxTemperature - 100,
+    900 + (level - 1) * 120,
+  );
+  gameState.forges[0].overheatTemperature = Math.min(
+    gameState.forges[0].maxTemperature,
+    gameState.forges[0].targetTemperature + 180,
+  );
   gameState.forges[1].temperature = 280;
-  gameState.forges[1].targetTemperature = 520 + (level - 1) * 80;
+  gameState.forges[1].targetTemperature = Math.min(
+    gameState.forges[1].maxTemperature - 100,
+    520 + (level - 1) * 80,
+  );
+  gameState.forges[1].overheatTemperature = Math.min(
+    gameState.forges[1].maxTemperature,
+    gameState.forges[1].targetTemperature + 180,
+  );
   gameState.timers.countdown = LEVEL_DURATION_SECONDS;
   gameState.timers.interactionMessage = 0;
   gameState.feedback.forgePulse = 0;
   gameState.interaction.active = null;
   gameState.interaction.message = "";
   gameState.objectives = [
-    { id: "hearth", label: "Heat the hearth", completed: false },
-    { id: "anvil", label: "Temper the anvil", completed: false },
+    { id: "hearth-west", label: "Heat the crown hearth", completed: false },
+    { id: "hearth-east", label: "Heat the ember hearth", completed: false },
   ];
   keys.clear();
+  updateForgeTemperatures(0);
   updateObjectives();
 }
 
@@ -245,25 +313,49 @@ function interactWith(interactable) {
     return;
   }
 
-  const pressure = gameState.forgeNetwork.pressure;
-  if (pressure < 20) {
-    gameState.interaction.message = "Pump a bellows before tending the forge.";
+  tendForge(interactable.id);
+}
+
+function tendForge(forgeId) {
+  const forge = gameState.forges.find((item) => item.id === forgeId);
+  if (
+    gameState.status !== "playing" ||
+    !forge ||
+    !gameState.forgeNetwork.connectedForgeIds.includes(forgeId) ||
+    !INTERACTABLES.some(
+      (item) =>
+        item.id === forgeId &&
+        item.type === "forge" &&
+        intersectsAABB(playerBounds(), item.bounds),
+    )
+  ) {
+    return;
+  }
+
+  if (forge.status === "overheating") {
+    gameState.interaction.message = `${forge.label} is overheated. Let it cool first.`;
     gameState.timers.interactionMessage = 2.2;
     return;
   }
 
-  for (const forge of gameState.forges) {
-    const temperatureIncrease = 40 + pressure * 0.8;
-    forge.temperature = Math.min(
-      forge.targetTemperature,
-      forge.temperature + temperatureIncrease,
-    );
+  const pressure = gameState.forgeNetwork.pressure;
+  if (pressure < 20) {
+    gameState.interaction.message = `The ${forge.label} needs more bellows pressure.`;
+    gameState.timers.interactionMessage = 2.2;
+    return;
   }
+
+  const temperatureIncrease = 40 + pressure * 0.8;
+  forge.temperature = Math.min(
+    forge.maxTemperature,
+    forge.temperature + temperatureIncrease,
+  );
   consumeForgePressure(12);
   gameState.score += 10;
   gameState.feedback.forgePulse = 1;
-  gameState.interaction.message = "The forge roars to life!";
+  gameState.interaction.message = `${forge.label} surges to ${Math.round(forge.temperature)} C.`;
   gameState.timers.interactionMessage = 2.2;
+  updateForgeTemperatures(0);
   updateObjectives();
 }
 
@@ -357,11 +449,57 @@ function consumeForgePressure(amount) {
   );
 }
 
+function updateForgeTemperatures(deltaTime) {
+  for (const forge of gameState.forges) {
+    forge.temperature = Math.max(
+      forge.minTemperature,
+      Math.min(
+        forge.maxTemperature,
+        forge.temperature - forge.coolingRate * deltaTime,
+      ),
+    );
+    if (forge.temperature >= forge.overheatTemperature) {
+      forge.status = "overheating";
+    } else if (forge.temperature < forge.targetTemperature) {
+      forge.status = "insufficient";
+    } else {
+      forge.status = "ready";
+    }
+  }
+}
+
+function updateTemperatureIndicators() {
+  for (const indicator of forgeIndicators) {
+    const { forge, card, value, meter, status } = indicator;
+    value.value = `${Math.round(forge.temperature)} °C`;
+    meter.max = forge.maxTemperature;
+    meter.value = forge.temperature;
+    card.dataset.heatState = forge.status;
+    status.textContent =
+      forge.status === "overheating"
+        ? `OVERHEATING · Cool below ${forge.overheatTemperature} °C`
+        : forge.status === "insufficient"
+          ? `INSUFFICIENT · Target ${forge.targetTemperature} °C`
+          : `READY · Target ${forge.targetTemperature} °C`;
+  }
+
+  const overheatedForges = gameState.forges.filter(
+    (forge) => forge.status === "overheating",
+  );
+  temperaturePanel.dataset.alert = overheatedForges.length > 0 ? "overheating" : "";
+  temperatureWarning.hidden = overheatedForges.length === 0;
+  temperatureWarning.textContent = overheatedForges.length
+    ? `Overheating: ${overheatedForges.map((forge) => forge.label).join(", ")}`
+    : "";
+}
+
 function updateObjectives() {
-  gameState.objectives[0].completed =
-    gameState.forges[0].temperature >= gameState.forges[0].targetTemperature;
-  gameState.objectives[1].completed =
-    gameState.forges[1].temperature >= gameState.forges[1].targetTemperature;
+  for (const objective of gameState.objectives) {
+    const forge = gameState.forges.find((item) => item.id === objective.id);
+    objective.completed =
+      forge.temperature >= forge.targetTemperature &&
+      forge.status === "ready";
+  }
   if (gameState.objectives.every((objective) => objective.completed)) {
     gameState.status = "won";
     gameState.interaction.message = "Forge mastered! Press Enter for the next level.";
@@ -391,6 +529,8 @@ function update(deltaTime) {
     return;
   }
   updateBellows(deltaTime);
+  updateForgeTemperatures(deltaTime);
+  updateObjectives();
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -558,6 +698,7 @@ function render() {
   }
   drawPlatform(0, GROUND_Y, GAME_WIDTH);
   drawForge();
+  drawSecondaryHearth();
   for (const bellows of gameState.bellows) {
     drawBellows(bellows);
   }
@@ -565,6 +706,7 @@ function render() {
   drawControls();
   drawStatusHud();
   drawStatusOverlay();
+  updateTemperatureIndicators();
 }
 
 function drawBackground() {
@@ -785,6 +927,7 @@ function drawGear(centerX, centerY, radius, color, rotation = 0) {
 }
 
 function drawForge() {
+  const hearth = gameState.forges[0];
   const chimney = context.createLinearGradient(602, 0, 678, 0);
   chimney.addColorStop(0, "#493746");
   chimney.addColorStop(0.5, "#a45c42");
@@ -831,9 +974,18 @@ function drawForge() {
   context.lineWidth = 5;
   context.stroke();
 
+  const heatRatio = Math.min(
+    1,
+    Math.max(
+      0,
+      (hearth.temperature - hearth.minTemperature) /
+        (hearth.maxTemperature - hearth.minTemperature),
+    ),
+  );
+  const glowStrength = 0.2 + heatRatio * 0.75;
   const fireGlow = context.createRadialGradient(640, 608, 4, 640, 608, 52);
-  fireGlow.addColorStop(0, "rgba(255, 227, 128, 0.95)");
-  fireGlow.addColorStop(0.4, "rgba(255, 119, 53, 0.8)");
+  fireGlow.addColorStop(0, `rgba(255, 227, 128, ${glowStrength})`);
+  fireGlow.addColorStop(0.4, `rgba(255, 119, 53, ${glowStrength * 0.82})`);
   fireGlow.addColorStop(1, "rgba(239, 71, 46, 0)");
   context.fillStyle = fireGlow;
   context.fillRect(585, 550, 110, 100);
@@ -846,21 +998,104 @@ function drawForge() {
   }
 
   const flameSway = Math.sin(gameState.timers.animation * 5) * 5;
-  context.fillStyle = "#ffb342";
+  const flameHeight = 24 + heatRatio * 42;
+  context.fillStyle = hearth.status === "overheating" ? "#ff573f" : "#ffb342";
   context.beginPath();
   context.moveTo(611, 637);
-  context.quadraticCurveTo(600 + flameSway, 604, 622, 581);
-  context.quadraticCurveTo(620, 608, 640, 570);
-  context.quadraticCurveTo(663 - flameSway, 605, 658, 637);
+  context.quadraticCurveTo(
+    600 + flameSway,
+    637 - flameHeight * 0.4,
+    622,
+    637 - flameHeight * 0.65,
+  );
+  context.quadraticCurveTo(620, 637 - flameHeight * 0.3, 640, 637 - flameHeight);
+  context.quadraticCurveTo(
+    663 - flameSway,
+    637 - flameHeight * 0.48,
+    658,
+    637,
+  );
   context.closePath();
   context.fill();
   context.fillStyle = "#fff0a6";
   context.beginPath();
   context.moveTo(629, 637);
-  context.quadraticCurveTo(626, 610, 642, 594);
-  context.quadraticCurveTo(655, 619, 649, 637);
+  context.quadraticCurveTo(626, 637 - flameHeight * 0.45, 642, 637 - flameHeight * 0.72);
+  context.quadraticCurveTo(655, 637 - flameHeight * 0.25, 649, 637);
   context.closePath();
   context.fill();
+  drawHearthWarning(hearth, { x: 594, y: 522, width: 92, height: 128 });
+}
+
+function drawSecondaryHearth() {
+  const hearth = gameState.forges[1];
+  const heatRatio = Math.min(
+    1,
+    Math.max(
+      0,
+      (hearth.temperature - hearth.minTemperature) /
+        (hearth.maxTemperature - hearth.minTemperature),
+    ),
+  );
+  const glowStrength = 0.15 + heatRatio * 0.75;
+
+  context.fillStyle = "#69464a";
+  context.fillRect(885, 462, 90, 58);
+  context.fillStyle = "#b87950";
+  context.fillRect(876, 452, 108, 13);
+  context.fillStyle = "#f0c276";
+  context.fillRect(876, 452, 108, 3);
+
+  context.fillStyle = "#2a202f";
+  context.beginPath();
+  context.roundRect(906, 477, 48, 43, [22, 22, 0, 0]);
+  context.fill();
+
+  const glow = context.createRadialGradient(930, 508, 2, 930, 508, 35);
+  glow.addColorStop(0, `rgba(255, 224, 132, ${glowStrength})`);
+  glow.addColorStop(0.55, `rgba(255, 110, 48, ${glowStrength * 0.8})`);
+  glow.addColorStop(1, "rgba(255, 70, 45, 0)");
+  context.fillStyle = glow;
+  context.fillRect(895, 480, 70, 40);
+
+  const flameHeight = 10 + heatRatio * 23;
+  const sway = Math.sin(gameState.timers.animation * 6 + 1) * 3;
+  context.fillStyle = hearth.status === "overheating" ? "#ff573f" : "#ffb342";
+  context.beginPath();
+  context.moveTo(915, 519);
+  context.quadraticCurveTo(910 + sway, 508, 921, 519 - flameHeight * 0.55);
+  context.quadraticCurveTo(930, 519 - flameHeight, 940, 519 - flameHeight * 0.48);
+  context.quadraticCurveTo(950 - sway, 507, 945, 519);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#fff0a6";
+  context.beginPath();
+  context.moveTo(926, 519);
+  context.quadraticCurveTo(925, 511, 932, 519 - flameHeight * 0.58);
+  context.quadraticCurveTo(940, 512, 936, 519);
+  context.closePath();
+  context.fill();
+
+  drawHearthWarning(hearth, { x: 906, y: 477, width: 48, height: 43 });
+}
+
+function drawHearthWarning(hearth, bounds) {
+  if (hearth.status === "ready") return;
+
+  const pulse = 0.35 + (Math.sin(gameState.timers.animation * 7) + 1) * 0.2;
+  context.save();
+  context.lineWidth = hearth.status === "overheating" ? 4 : 2;
+  context.strokeStyle =
+    hearth.status === "overheating"
+      ? `rgba(255, 65, 55, ${pulse})`
+      : `rgba(112, 190, 255, ${pulse * 0.75})`;
+  context.strokeRect(
+    bounds.x - 3,
+    bounds.y - 3,
+    bounds.width + 6,
+    bounds.height + 6,
+  );
+  context.restore();
 }
 
 function drawBellows(bellows) {
@@ -1077,7 +1312,7 @@ function drawControls() {
 function drawStatusHud() {
   context.fillStyle = "rgba(15, 15, 29, 0.82)";
   context.beginPath();
-  context.roundRect(924, 16, 336, 190, 12);
+  context.roundRect(924, 16, 336, 145, 12);
   context.fill();
 
   context.fillStyle = "#f4c578";
@@ -1099,21 +1334,10 @@ function drawStatusHud() {
     64,
   );
 
-  context.fillStyle = "#e4e3ef";
-  context.fillText(
-    `HEARTH ${Math.round(gameState.forges[0].temperature)} / ${gameState.forges[0].targetTemperature} C`,
-    942,
-    89,
-  );
-  context.fillText(
-    `ANVIL  ${Math.round(gameState.forges[1].temperature)} / ${gameState.forges[1].targetTemperature} C`,
-    942,
-    111,
-  );
   context.fillText(
     `NETWORK PRESSURE ${gameState.forgeNetwork.pressure}%`,
     942,
-    133,
+    89,
   );
   context.font = "600 12px system-ui, sans-serif";
   context.fillText(
@@ -1125,12 +1349,12 @@ function drawStatusHud() {
       })
       .join("   "),
     942,
-    154,
+    111,
   );
   const completed = gameState.objectives.filter((objective) => objective.completed).length;
   context.fillStyle = "#9ce5d2";
   context.font = "600 14px system-ui, sans-serif";
-  context.fillText(`OBJECTIVES ${completed}/${gameState.objectives.length}   P PAUSE`, 942, 180);
+  context.fillText(`OBJECTIVES ${completed}/${gameState.objectives.length}   P PAUSE`, 942, 133);
 }
 
 function drawStatusOverlay() {

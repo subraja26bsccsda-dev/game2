@@ -19,6 +19,54 @@
       >
         Your browser does not support HTML5 Canvas.
       </canvas>
+      <aside
+        id="temperature-panel"
+        class="temperature-panel"
+        aria-labelledby="temperature-heading"
+      >
+        <h2 id="temperature-heading">Forge hearths</h2>
+        <section
+          id="hearth-west-card"
+          class="temperature-card"
+          data-heat-state="insufficient"
+          aria-label="Crown Hearth temperature"
+        >
+          <div class="temperature-card-heading">
+            <span>Crown Hearth</span>
+            <output id="hearth-west-temperature">620 °C</output>
+          </div>
+          <progress
+            id="hearth-west-meter"
+            max="1500"
+            value="620"
+            aria-label="Crown Hearth temperature"
+          ></progress>
+          <p id="hearth-west-status" class="temperature-state">
+            INSUFFICIENT · Target 900 °C
+          </p>
+        </section>
+        <section
+          id="hearth-east-card"
+          class="temperature-card"
+          data-heat-state="insufficient"
+          aria-label="Ember Hearth temperature"
+        >
+          <div class="temperature-card-heading">
+            <span>Ember Hearth</span>
+            <output id="hearth-east-temperature">280 °C</output>
+          </div>
+          <progress
+            id="hearth-east-meter"
+            max="1500"
+            value="280"
+            aria-label="Ember Hearth temperature"
+          ></progress>
+          <p id="hearth-east-status" class="temperature-state">
+            INSUFFICIENT · Target 520 °C
+          </p>
+        </section>
+        <p id="temperature-warning" class="temperature-warning" role="status" hidden></p>
+      </aside>
     </main>
   </body>
 </html>

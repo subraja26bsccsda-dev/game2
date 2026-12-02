@@ -18,6 +18,7 @@ body {
 }
 
 .game-shell {
+  position: relative;
   display: grid;
   width: min(100vw, 177.7778vh);
   max-height: 100vh;
@@ -30,4 +31,112 @@ body {
   width: 100%;
   height: 100%;
   background: #171a2b;
+}
+
+.temperature-panel {
+  position: absolute;
+  z-index: 1;
+  top: 23.5%;
+  right: 1.25%;
+  width: 26.25%;
+  padding: 0.8%;
+  border: 1px solid rgba(244, 197, 120, 0.55);
+  border-radius: 0.75rem;
+  background: rgba(15, 15, 29, 0.9);
+  color: #e4e3ef;
+  font: 600 clamp(0.55rem, 0.9vw, 0.85rem) / 1.25 system-ui, sans-serif;
+}
+
+.temperature-panel h2 {
+  margin: 0 0 0.4em;
+  color: #f4c578;
+  font-size: 1.05em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.temperature-card {
+  margin-top: 0.45em;
+  padding: 0.45em 0.6em;
+  border-left: 3px solid #6aa9a2;
+  border-radius: 0.25rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.temperature-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.temperature-card-heading output {
+  color: #ffe4bd;
+  font-variant-numeric: tabular-nums;
+}
+
+.temperature-card progress {
+  display: block;
+  width: 100%;
+  height: 0.45em;
+  margin: 0.35em 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: #39364b;
+  accent-color: #e69b59;
+}
+
+.temperature-card progress::-webkit-progress-bar {
+  border-radius: 1rem;
+  background: #39364b;
+}
+
+.temperature-card progress::-webkit-progress-value {
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #72c9b4, #f3bb66);
+}
+
+.temperature-card progress::-moz-progress-bar {
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #72c9b4, #f3bb66);
+}
+
+.temperature-state,
+.temperature-warning {
+  margin: 0;
+  font-size: 0.82em;
+  letter-spacing: 0.04em;
+}
+
+.temperature-card[data-heat-state="insufficient"] {
+  border-left-color: #79b8db;
+}
+
+.temperature-card[data-heat-state="ready"] {
+  border-left-color: #79d4a9;
+}
+
+.temperature-card[data-heat-state="overheating"] {
+  border-left-color: #ff685b;
+  animation: hearth-overheat 0.8s ease-in-out infinite alternate;
+}
+
+.temperature-card[data-heat-state="overheating"] .temperature-state,
+.temperature-warning {
+  color: #ff9382;
+}
+
+.temperature-warning:not([hidden]) {
+  margin-top: 0.5em;
+  font-weight: 700;
+}
+
+@keyframes hearth-overheat {
+  from {
+    box-shadow: inset 0 0 0 rgba(255, 80, 65, 0);
+  }
+  to {
+    box-shadow: inset 0 0 0 1px rgba(255, 80, 65, 0.5);
+  }
 }
