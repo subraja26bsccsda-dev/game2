@@ -15,8 +15,73 @@ const FLOOR_TILE_SIZE = 64;
 const FLOOR_TILE_COLLAPSE_DELAY = 2;
 const FLOOR_TILE_COLLAPSE_DURATION = 0.32;
 const LEVEL_DURATION_SECONDS = 180;
+const ADVANCED_LEVEL_DURATION_SECONDS = 150;
+const EXPERT_LEVEL_DURATION_SECONDS = 100;
 const AWAKENING_LEVEL = 1;
 const AWAKENING_LEVEL_DURATION_SECONDS = 300;
+const LEVEL_PLATFORM_ADDITIONS = {
+  2: [
+    { x: 330, y: 380, width: 192 },
+    { x: 870, y: 380, width: 192 },
+  ],
+  3: [
+    { x: 55, y: 420, width: 180 },
+    { x: 370, y: 330, width: 180 },
+    { x: 705, y: 325, width: 190 },
+  ],
+  4: [
+    { x: 200, y: 285, width: 180 },
+    { x: 920, y: 280, width: 180 },
+  ],
+};
+const LEVEL_UNSTABLE_TILE_ADDITIONS = {
+  2: ["platform-4-tile-2", "platform-5-tile-1"],
+  3: ["platform-6-tile-2", "platform-7-tile-1", "floor-11", "floor-15"],
+  4: [
+    "platform-8-tile-1",
+    "platform-9-tile-2",
+    "platform-10-tile-1",
+    "floor-5",
+    "floor-17",
+    "floor-19",
+  ],
+};
+const LEVEL_RULES = {
+  1: {
+    duration: AWAKENING_LEVEL_DURATION_SECONDS,
+    overheatMargin: 180,
+    forges: {
+      "hearth-west": { temperature: 620, target: 740, coolingRate: 2 },
+      "hearth-east": { temperature: 280, target: 400, coolingRate: 3 },
+    },
+  },
+  2: {
+    duration: LEVEL_DURATION_SECONDS,
+    overheatMargin: 180,
+    forges: {
+      "hearth-west": { temperature: 620, target: 1020, coolingRate: 6 },
+      "hearth-east": { temperature: 280, target: 600, coolingRate: 9 },
+    },
+  },
+  3: {
+    duration: ADVANCED_LEVEL_DURATION_SECONDS,
+    overheatMargin: 170,
+    forges: {
+      "hearth-west": { temperature: 620, target: 1060, coolingRate: 7 },
+      "hearth-east": { temperature: 280, target: 720, coolingRate: 10 },
+      "hearth-glass": { temperature: 360, target: 620, coolingRate: 8 },
+    },
+  },
+  4: {
+    duration: EXPERT_LEVEL_DURATION_SECONDS,
+    overheatMargin: 130,
+    forges: {
+      "hearth-west": { temperature: 620, target: 1260, coolingRate: 9 },
+      "hearth-east": { temperature: 280, target: 690, coolingRate: 13 },
+      "hearth-glass": { temperature: 360, target: 980, coolingRate: 11 },
+    },
+  },
+};
 const AWAKENING_TUTORIAL_STEPS = [
   {
     flag: "moved",
@@ -52,28 +117,46 @@ const PLATFORMS = [
   { x: 495, y: 440, width: 220 },
   { x: 815, y: 520, width: 250 },
 ];
-const FLOOR_TILE_LAYOUT = [
-  ...PLATFORMS.flatMap((platform, platformIndex) =>
-    Array.from(
-      { length: Math.ceil(platform.width / FLOOR_TILE_SIZE) },
-      (_, tileIndex) => {
-        const x = platform.x + tileIndex * FLOOR_TILE_SIZE;
-        return {
-          id: `platform-${platformIndex + 1}-tile-${tileIndex + 1}`,
-          x,
-          y: platform.y,
-          width: Math.min(FLOOR_TILE_SIZE, platform.x + platform.width - x),
-        };
-      },
+function getLevelPlatforms(level) {
+  const platforms = [...PLATFORMS];
+  for (
+    let currentLevel = 2;
+    currentLevel <= Math.min(level, 4);
+    currentLevel += 1
+  ) {
+    platforms.push(...(LEVEL_PLATFORM_ADDITIONS[currentLevel] ?? []));
+  }
+  return platforms;
+}
+
+function createFloorTileLayout(platforms) {
+  return [
+    ...platforms.flatMap((platform, platformIndex) =>
+      Array.from(
+        { length: Math.ceil(platform.width / FLOOR_TILE_SIZE) },
+        (_, tileIndex) => {
+          const x = platform.x + tileIndex * FLOOR_TILE_SIZE;
+          return {
+            id: `platform-${platformIndex + 1}-tile-${tileIndex + 1}`,
+            x,
+            y: platform.y,
+            width: Math.min(FLOOR_TILE_SIZE, platform.x + platform.width - x),
+          };
+        },
+      ),
     ),
-  ),
-  ...Array.from({ length: Math.ceil(GAME_WIDTH / FLOOR_TILE_SIZE) }, (_, index) => ({
-    id: `floor-${index + 1}`,
-    x: index * FLOOR_TILE_SIZE,
-    y: GROUND_Y,
-    width: Math.min(FLOOR_TILE_SIZE, GAME_WIDTH - index * FLOOR_TILE_SIZE),
-  })),
-];
+    ...Array.from(
+      { length: Math.ceil(GAME_WIDTH / FLOOR_TILE_SIZE) },
+      (_, index) => ({
+        id: `floor-${index + 1}`,
+        x: index * FLOOR_TILE_SIZE,
+        y: GROUND_Y,
+        width: Math.min(FLOOR_TILE_SIZE, GAME_WIDTH - index * FLOOR_TILE_SIZE),
+      }),
+    ),
+  ];
+}
+const FLOOR_TILE_LAYOUT = createFloorTileLayout(PLATFORMS);
 const UNSTABLE_FLOOR_TILE_IDS = new Set([
   "platform-1-tile-2",
   "platform-3-tile-1",
@@ -82,11 +165,32 @@ const UNSTABLE_FLOOR_TILE_IDS = new Set([
   "floor-14",
   "floor-18",
 ]);
+function getUnstableFloorTileIds(level) {
+  const tileIds = new Set(UNSTABLE_FLOOR_TILE_IDS);
+  for (
+    let currentLevel = 2;
+    currentLevel <= Math.min(level, 4);
+    currentLevel += 1
+  ) {
+    for (const tileId of LEVEL_UNSTABLE_TILE_ADDITIONS[currentLevel] ?? []) {
+      tileIds.add(tileId);
+    }
+  }
+  return tileIds;
+}
 const FORGE_COLLIDER = { x: 527, y: 482, width: 226, height: 168 };
 const EAST_HEARTH_COLLIDER = { x: 885, y: 458, width: 90, height: 62 };
+const GLASS_HEARTH_COLLIDER = {
+  x: 235,
+  y: 462,
+  width: 90,
+  height: 68,
+  unlockLevel: 3,
+};
 const STATIC_SOLID_COLLIDERS = [
   FORGE_COLLIDER,
   EAST_HEARTH_COLLIDER,
+  GLASS_HEARTH_COLLIDER,
   { x: -PLAYER_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
   { x: GAME_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
 ];
@@ -102,6 +206,7 @@ const BELLOWS_LAYOUT = [
   {
     id: "bellows-center",
     label: "center bellows",
+    unlockLevel: 2,
     x: 350,
     y: 575,
     direction: 1,
@@ -110,6 +215,7 @@ const BELLOWS_LAYOUT = [
   {
     id: "bellows-east",
     label: "east bellows",
+    unlockLevel: 2,
     x: GAME_WIDTH - 74,
     y: 490,
     direction: -1,
@@ -130,6 +236,7 @@ const PRESSURE_NODE_LAYOUT = [
     type: "bellows",
     bellowsId: "bellows-center",
     capacity: 100,
+    unlockLevel: 2,
   },
   {
     id: "node-east-bellows",
@@ -137,6 +244,7 @@ const PRESSURE_NODE_LAYOUT = [
     type: "bellows",
     bellowsId: "bellows-east",
     capacity: 100,
+    unlockLevel: 2,
   },
   { id: "node-west-manifold", label: "West manifold", type: "manifold", capacity: 100 },
   { id: "node-east-manifold", label: "East manifold", type: "manifold", capacity: 100 },
@@ -153,6 +261,14 @@ const PRESSURE_NODE_LAYOUT = [
     type: "hearth",
     hearthId: "hearth-east",
     capacity: 100,
+  },
+  {
+    id: "node-hearth-glass",
+    label: "Glass Hearth",
+    type: "hearth",
+    hearthId: "hearth-glass",
+    capacity: 100,
+    unlockLevel: 3,
   },
 ];
 const SYMMETRY_AXIS_LAYOUT = [
@@ -217,12 +333,14 @@ const PRESSURE_CONNECTION_LAYOUT = [
     from: "node-center-bellows",
     to: "node-west-manifold",
     route: "west",
+    unlockLevel: 2,
   },
   {
     id: "center-east-feed",
     from: "node-center-bellows",
     to: "node-east-manifold",
     route: "east",
+    unlockLevel: 2,
   },
   {
     id: "east-feed",
@@ -230,6 +348,7 @@ const PRESSURE_CONNECTION_LAYOUT = [
     to: "node-east-manifold",
     axisId: "axis-east-gate",
     route: "local",
+    unlockLevel: 2,
   },
   {
     id: "east-crossfeed",
@@ -237,6 +356,7 @@ const PRESSURE_CONNECTION_LAYOUT = [
     to: "node-west-manifold",
     axisId: "axis-east-gate",
     route: "cross",
+    unlockLevel: 2,
   },
   {
     id: "manifold-crossflow",
@@ -256,6 +376,20 @@ const PRESSURE_CONNECTION_LAYOUT = [
     to: "node-hearth-east",
     bidirectional: true,
   },
+  {
+    id: "glass-west-feed",
+    from: "node-west-manifold",
+    to: "node-hearth-glass",
+    bidirectional: true,
+    unlockLevel: 3,
+  },
+  {
+    id: "glass-east-feed",
+    from: "node-east-manifold",
+    to: "node-hearth-glass",
+    bidirectional: true,
+    unlockLevel: 3,
+  },
 ];
 const INTERACTABLES = [
   {
@@ -270,10 +404,18 @@ const INTERACTABLES = [
     type: "forge",
     bounds: { x: 825, y: 430, width: 170, height: 90 },
   },
-  ...BELLOWS_LAYOUT.map(({ id, label, bounds }) => ({
+  {
+    id: "hearth-glass",
+    label: "glass hearth",
+    type: "forge",
+    unlockLevel: 3,
+    bounds: { x: 210, y: 430, width: 140, height: 100 },
+  },
+  ...BELLOWS_LAYOUT.map(({ id, label, bounds, unlockLevel }) => ({
     id,
     label,
     type: "bellows",
+    unlockLevel,
     bounds,
   })),
 ];
@@ -312,6 +454,7 @@ const gameState = {
     {
       id: "hearth-west",
       label: "Crown Hearth",
+      initialTemperature: 620,
       temperature: 620,
       minTemperature: 100,
       maxTemperature: 1500,
@@ -324,6 +467,7 @@ const gameState = {
     {
       id: "hearth-east",
       label: "Ember Hearth",
+      initialTemperature: 280,
       temperature: 280,
       minTemperature: 100,
       maxTemperature: 1500,
@@ -331,6 +475,20 @@ const gameState = {
       overheatTemperature: 700,
       coolingRate: 9,
       pressureNodeId: "node-hearth-east",
+      status: "insufficient",
+    },
+    {
+      id: "hearth-glass",
+      label: "Glass Hearth",
+      unlockLevel: 3,
+      initialTemperature: 360,
+      temperature: 360,
+      minTemperature: 100,
+      maxTemperature: 1500,
+      targetTemperature: 620,
+      overheatTemperature: 790,
+      coolingRate: 8,
+      pressureNodeId: "node-hearth-glass",
       status: "insufficient",
     },
   ],
@@ -360,6 +518,7 @@ const gameState = {
     desiredAngle: axis.initialAngle,
   })),
   selectedSymmetryAxisId: "axis-west-gate",
+  platforms: PLATFORMS,
   floorTiles: FLOOR_TILE_LAYOUT.map((tile) => ({
     ...tile,
     condition: UNSTABLE_FLOOR_TILE_IDS.has(tile.id) ? "unstable" : "stable",
@@ -370,6 +529,13 @@ const gameState = {
     integrity: 100,
   })),
   objectives: [],
+  objectiveStage: 1,
+  levelMechanics: {
+    axisShiftElapsed: 0,
+    axisShiftCount: 0,
+    nextPressureEventAt: 5,
+    randomSeed: 1,
+  },
   tutorial: {
     active: false,
     moved: false,
@@ -397,6 +563,7 @@ const hudHealthValue = document.getElementById("hud-health-value");
 const hudHealthMeter = document.getElementById("hud-health-meter");
 const hudObjectiveList = document.getElementById("hud-objective-list");
 const hudFloorWarning = document.getElementById("hud-floor-warning");
+const levelStageObjective = document.getElementById("level-stage-objective");
 const tutorialPanel = document.getElementById("tutorial-panel");
 const tutorialHeading = document.getElementById("tutorial-heading");
 const tutorialCopy = document.getElementById("tutorial-copy");
@@ -410,7 +577,8 @@ if (
   !(hudHealthValue instanceof HTMLOutputElement) ||
   !(hudHealthMeter instanceof HTMLProgressElement) ||
   !(hudObjectiveList instanceof HTMLUListElement) ||
-  !(hudFloorWarning instanceof HTMLElement)
+  !(hudFloorWarning instanceof HTMLElement) ||
+  !(levelStageObjective instanceof HTMLElement)
 ) {
   throw new Error("Required game HUD elements were not found.");
 }
@@ -459,7 +627,13 @@ const forgeIndicators = gameState.forges.map((forge) => {
   return { forge, card, value, meter, status };
 });
 const pressureNetworkPanel = document.getElementById("pressure-network-panel");
-if (!(pressureNetworkPanel instanceof HTMLElement)) {
+const pressureNetworkDiagram = document.querySelector(".pressure-network-diagram");
+const networkLegend = document.getElementById("network-legend");
+if (
+  !(pressureNetworkPanel instanceof HTMLElement) ||
+  !(pressureNetworkDiagram instanceof SVGElement) ||
+  !(networkLegend instanceof HTMLElement)
+) {
   throw new Error("Required pressure network diagram was not found.");
 }
 
@@ -639,6 +813,31 @@ function startLevel(level) {
   gameState.currentLevel = level;
   gameState.status = "playing";
   gameState.failureReason = null;
+  const rules = LEVEL_RULES[Math.min(Math.max(1, level), 4)];
+  const unstableTileIds = getUnstableFloorTileIds(level);
+  gameState.platforms = getLevelPlatforms(level);
+  gameState.floorTiles = createFloorTileLayout(gameState.platforms).map((tile) => ({
+    ...tile,
+    condition:
+      level === AWAKENING_LEVEL || !unstableTileIds.has(tile.id)
+        ? "stable"
+        : "unstable",
+    state: "intact",
+    triggeredAt: null,
+    collapseAt: null,
+    collapseStartedAt: null,
+    integrity: 100,
+  }));
+  gameState.forgeNetwork.connectedForgeIds = getActiveForges().map(
+    (forge) => forge.id,
+  );
+  gameState.objectiveStage = 1;
+  gameState.levelMechanics = {
+    axisShiftElapsed: 0,
+    axisShiftCount: 0,
+    nextPressureEventAt: 5,
+    randomSeed: (0x9e3779b9 ^ level) >>> 0,
+  };
   gameState.player.x = 72;
   gameState.player.y = GROUND_Y - PLAYER_HEIGHT;
   gameState.player.velocityX = 0;
@@ -681,53 +880,33 @@ function startLevel(level) {
     pressureSeen: false,
     tended: false,
   };
-  for (const tile of gameState.floorTiles) {
-    tile.condition =
-      level === AWAKENING_LEVEL || !UNSTABLE_FLOOR_TILE_IDS.has(tile.id)
-        ? "stable"
-        : "unstable";
-    tile.state = "intact";
-    tile.triggeredAt = null;
-    tile.collapseAt = null;
-    tile.collapseStartedAt = null;
-    tile.integrity = 100;
+  for (const forge of gameState.forges) {
+    const settings = rules.forges[forge.id];
+    if (!settings) {
+      forge.temperature = forge.initialTemperature;
+      forge.status = "insufficient";
+      continue;
+    }
+    forge.temperature = settings.temperature;
+    forge.coolingRate = settings.coolingRate;
+    forge.targetTemperature = settings.target;
+    forge.overheatTemperature = Math.min(
+      forge.maxTemperature,
+      settings.target + rules.overheatMargin,
+    );
   }
   updatePressureRouting();
-  gameState.forges[0].temperature = 620;
-  gameState.forges[0].coolingRate =
-    level === AWAKENING_LEVEL ? 2 : 6;
-  gameState.forges[0].targetTemperature = Math.min(
-    gameState.forges[0].maxTemperature - 100,
-    level === AWAKENING_LEVEL ? 740 : 900 + (level - 1) * 120,
-  );
-  gameState.forges[0].overheatTemperature = Math.min(
-    gameState.forges[0].maxTemperature,
-    gameState.forges[0].targetTemperature + 180,
-  );
-  gameState.forges[1].temperature = 280;
-  gameState.forges[1].coolingRate =
-    level === AWAKENING_LEVEL ? 3 : 9;
-  gameState.forges[1].targetTemperature = Math.min(
-    gameState.forges[1].maxTemperature - 100,
-    level === AWAKENING_LEVEL ? 400 : 520 + (level - 1) * 80,
-  );
-  gameState.forges[1].overheatTemperature = Math.min(
-    gameState.forges[1].maxTemperature,
-    gameState.forges[1].targetTemperature + 180,
-  );
-  gameState.timers.countdown =
-    level === AWAKENING_LEVEL
-      ? AWAKENING_LEVEL_DURATION_SECONDS
-      : LEVEL_DURATION_SECONDS;
+  gameState.timers.countdown = rules.duration;
   gameState.timers.elapsed = 0;
   gameState.timers.interactionMessage = 0;
   gameState.feedback.forgePulse = 0;
   gameState.interaction.active = null;
   gameState.interaction.message = "";
-  gameState.objectives = [
-    { id: "hearth-west", label: "Heat the crown hearth", completed: false },
-    { id: "hearth-east", label: "Heat the ember hearth", completed: false },
-  ];
+  gameState.objectives = getActiveForges().map((forge) => ({
+    id: forge.id,
+    label: `Heat the ${forge.label.toLowerCase()}`,
+    completed: false,
+  }));
   keys.clear();
   updateForgeTemperatures(0);
   updateObjectives();
@@ -794,6 +973,7 @@ function activateBellows(bellowsId) {
   if (
     gameState.status !== "playing" ||
     !bellows ||
+    (bellows.unlockLevel ?? 1) > gameState.currentLevel ||
     !sourceNode ||
     !gameState.forgeNetwork.connections.some(
       (connection) => connection.from === sourceNode.id,
@@ -831,6 +1011,7 @@ function activateBellows(bellowsId) {
 
 function updateBellows(deltaTime) {
   for (const bellows of gameState.bellows) {
+    if ((bellows.unlockLevel ?? 1) > gameState.currentLevel) continue;
     bellows.cooldown = Math.max(0, bellows.cooldown - deltaTime);
     if (bellows.animationPhase === "idle") continue;
 
@@ -927,6 +1108,98 @@ function updateSymmetryAxes(deltaTime) {
   }
 }
 
+function getActiveForges() {
+  return gameState.forges.filter(
+    (forge) => (forge.unlockLevel ?? 1) <= gameState.currentLevel,
+  );
+}
+
+function nextLevelRandom() {
+  const mechanics = gameState.levelMechanics;
+  mechanics.randomSeed =
+    (Math.imul(mechanics.randomSeed, 1664525) + 1013904223) >>> 0;
+  return mechanics.randomSeed / 0x100000000;
+}
+
+function updateLevelMechanics(deltaTime) {
+  const level = gameState.currentLevel;
+  if (level < 3) return;
+
+  const mechanics = gameState.levelMechanics;
+  const shiftInterval = level >= 4 ? 4.5 : 12;
+  mechanics.axisShiftElapsed += deltaTime;
+  if (mechanics.axisShiftElapsed >= shiftInterval) {
+    mechanics.axisShiftElapsed -= shiftInterval;
+    if (level === 3) {
+      const axisIds = [
+        "axis-west-gate",
+        "axis-east-gate",
+        "axis-rose-horizontal",
+        "axis-rose-vertical",
+      ];
+      const axis = getSymmetryAxis(
+        axisIds[mechanics.axisShiftCount % axisIds.length],
+      );
+      if (axis) {
+        const direction = mechanics.axisShiftCount % 2 === 0 ? 1 : -1;
+        axis.desiredAngle = normalizeAxisAngle(
+          axis.desiredAngle + (direction * 10 * Math.PI) / 180,
+        );
+      }
+    } else {
+      const axis = gameState.symmetryAxes[
+        Math.floor(nextLevelRandom() * gameState.symmetryAxes.length)
+      ];
+      const direction = nextLevelRandom() < 0.5 ? -1 : 1;
+      const degrees = 18 + Math.floor(nextLevelRandom() * 16);
+      axis.desiredAngle = normalizeAxisAngle(
+        axis.desiredAngle + (direction * degrees * Math.PI) / 180,
+      );
+      gameState.interaction.message = `${axis.label} shifted. Realign to restore pressure flow.`;
+      gameState.timers.interactionMessage = 2.2;
+    }
+    mechanics.axisShiftCount += 1;
+  }
+
+  if (level < 4 || gameState.timers.elapsed < mechanics.nextPressureEventAt) {
+    return;
+  }
+
+  const bellowsNodes = gameState.bellows
+    .filter((bellows) => (bellows.unlockLevel ?? 1) <= level)
+    .map((bellows) => getBellowsPressureNode(bellows))
+    .filter((node) => node !== null);
+  let surge = nextLevelRandom() < 0.5;
+  let candidates = bellowsNodes.filter((node) =>
+    surge ? node.pressure < node.capacity : node.pressure > 0,
+  );
+  if (candidates.length === 0) {
+    surge = !surge;
+    candidates = bellowsNodes.filter((node) =>
+      surge ? node.pressure < node.capacity : node.pressure > 0,
+    );
+  }
+  if (candidates.length > 0) {
+    const node = candidates[Math.floor(nextLevelRandom() * candidates.length)];
+    const amount = 8 + Math.floor(nextLevelRandom() * 13);
+    const previousPressure = node.pressure;
+    node.pressure = clampPressure(
+      node.pressure + (surge ? amount : -amount),
+      node.capacity,
+    );
+    const pressureChange = Math.round(node.pressure - previousPressure);
+    gameState.interaction.message =
+      pressureChange === 0
+        ? `${node.label} pressure held steady.`
+        : `${node.label} pressure ${surge ? "surged" : "vented"} ${
+            Math.abs(pressureChange)
+          }%.`;
+    gameState.timers.interactionMessage = 2.2;
+  }
+  mechanics.nextPressureEventAt =
+    gameState.timers.elapsed + 5 + nextLevelRandom() * 4;
+}
+
 function getBellowsPressureNode(bellows) {
   return gameState.forgeNetwork.nodes.find(
     (node) => node.type === "bellows" && node.bellowsId === bellows.id,
@@ -960,6 +1233,7 @@ function updatePressureNetwork(deltaTime) {
   for (const connection of gameState.forgeNetwork.connections) {
     connection.flowAmount = 0;
     connection.flowDirection = 1;
+    if ((connection.unlockLevel ?? 1) > gameState.currentLevel) continue;
     const from = getPressureNode(connection.from);
     const to = getPressureNode(connection.to);
     if (!from || !to || from === to || elapsed === 0) continue;
@@ -1056,7 +1330,7 @@ function setPressureRoute(connectionId, share, efficiency) {
 }
 
 function updateForgeTemperatures(deltaTime) {
-  for (const forge of gameState.forges) {
+  for (const forge of getActiveForges()) {
     forge.temperature = Math.max(
       forge.minTemperature,
       Math.min(
@@ -1075,8 +1349,13 @@ function updateForgeTemperatures(deltaTime) {
 }
 
 function updateTemperatureIndicators() {
+  const activeForges = getActiveForges();
+  temperaturePanel.dataset.forgeCount = String(activeForges.length);
   for (const indicator of forgeIndicators) {
     const { forge, card, value, meter, status } = indicator;
+    const active = (forge.unlockLevel ?? 1) <= gameState.currentLevel;
+    card.hidden = !active;
+    if (!active) continue;
     value.value = `${Math.round(forge.temperature)} °C`;
     meter.max = forge.maxTemperature;
     meter.value = forge.temperature;
@@ -1089,7 +1368,7 @@ function updateTemperatureIndicators() {
           : `READY · Target ${forge.targetTemperature} °C`;
   }
 
-  const overheatedForges = gameState.forges.filter(
+  const overheatedForges = activeForges.filter(
     (forge) => forge.status === "overheating",
   );
   temperaturePanel.dataset.alert = overheatedForges.length > 0 ? "overheating" : "";
@@ -1102,6 +1381,10 @@ function updateTemperatureIndicators() {
 function updatePressureIndicators() {
   for (const indicator of pressureNodeIndicators) {
     const { node, marker, value } = indicator;
+    const active = (node.unlockLevel ?? 1) <= gameState.currentLevel;
+    const nodeGroup = marker.closest("g");
+    if (nodeGroup) nodeGroup.style.display = active ? "" : "none";
+    if (!active) continue;
     const ratio = node.capacity > 0 ? node.pressure / node.capacity : 0;
     const level = ratio >= 0.75 ? "high" : ratio > 0 ? "active" : "empty";
     marker.dataset.pressureState = level;
@@ -1114,13 +1397,20 @@ function updatePressureIndicators() {
 
   for (const indicator of pressureConnectionIndicators) {
     const { connection, edge } = indicator;
+    const active = (connection.unlockLevel ?? 1) <= gameState.currentLevel;
+    edge.style.display = active ? "" : "none";
+    if (!active) continue;
     const flowing = connection.flowAmount > 0.01;
     edge.classList.toggle("is-flowing", flowing);
     edge.classList.toggle("is-routed", connection.routingShare > 0.01);
     edge.dataset.flowDirection = String(connection.flowDirection);
   }
 
-  const hearthPressures = gameState.forges
+  const activeForges = getActiveForges();
+  const activeBellows = gameState.bellows.filter(
+    (bellows) => (bellows.unlockLevel ?? 1) <= gameState.currentLevel,
+  );
+  const hearthPressures = activeForges
     .map(
       (forge) =>
         `${forge.label} ${Math.round(getHearthPressure(forge))}%`,
@@ -1128,8 +1418,17 @@ function updatePressureIndicators() {
     .join(", ");
   pressureNetworkPanel.setAttribute(
     "aria-label",
-    `Pressure network. ${hearthPressures}.`,
+    `Pressure network with ${activeBellows.length} bellows and ${
+      activeForges.length
+    } hearths. ${hearthPressures}.`,
   );
+  pressureNetworkDiagram.setAttribute(
+    "aria-label",
+    `${activeBellows.length} bellows feed two interconnected manifolds and ${activeForges.length} hearths`,
+  );
+  networkLegend.textContent = `${
+    activeBellows.length === 1 ? "W" : "W / C / E"
+  } bellows · M manifolds · H hearths`;
 }
 
 function updateSymmetryIndicators() {
@@ -1157,11 +1456,34 @@ function updateSymmetryIndicators() {
 function updateObjectives() {
   for (const objective of gameState.objectives) {
     const forge = gameState.forges.find((item) => item.id === objective.id);
+    if (!forge) {
+      throw new Error(`Forge for objective "${objective.id}" was not found.`);
+    }
     objective.completed =
       forge.temperature >= forge.targetTemperature &&
       forge.status === "ready";
   }
-  if (gameState.objectives.every((objective) => objective.completed)) {
+  if (gameState.currentLevel === 4 && gameState.objectiveStage === 1) {
+    const sideGatesAligned = ["axis-west-gate", "axis-east-gate"].every(
+      (axisId) => {
+        const axis = getSymmetryAxis(axisId);
+        return axis !== null && isAxisAligned(axis);
+      },
+    );
+    if (sideGatesAligned) {
+      gameState.objectiveStage = 2;
+      gameState.interaction.message =
+        "Stage 1 complete. Keep all three hearths within their target ranges.";
+      gameState.timers.interactionMessage = 2.2;
+    }
+  }
+
+  const allObjectivesComplete =
+    gameState.objectives.length > 0 &&
+    gameState.objectives.every((objective) => objective.completed);
+  const stagesComplete =
+    gameState.currentLevel !== 4 || gameState.objectiveStage === 2;
+  if (allObjectivesComplete && stagesComplete) {
     gameState.status = "won";
     gameState.interaction.active = null;
     keys.clear();
@@ -1269,6 +1591,16 @@ function updateGameHud() {
       : "active";
     indicator.state.textContent = objective.completed ? "DONE" : "ACTIVE";
   }
+  for (const [objectiveId, indicator] of hudObjectiveIndicators) {
+    indicator.row.hidden = !gameState.objectives.some(
+      (objective) => objective.id === objectiveId,
+    );
+  }
+  levelStageObjective.hidden = gameState.currentLevel !== 4;
+  levelStageObjective.textContent =
+    gameState.objectiveStage === 1
+      ? "STAGE 1 · Align WEST and EAST gates"
+      : "STAGE 2 · Keep all three hearths in range";
 
   const activeTiles = gameState.floorTiles
     .filter(
@@ -1323,7 +1655,6 @@ function update(deltaTime) {
 
   gameState.timers.elapsed += deltaTime;
   updateFloorTiles();
-  updateSymmetryAxes(deltaTime);
   gameState.timers.countdown = Math.max(0, gameState.timers.countdown - deltaTime);
   gameState.timers.interactionMessage = Math.max(
     0,
@@ -1341,6 +1672,8 @@ function update(deltaTime) {
     gameState.interaction.message = "Time ran out. Press R to retry this level.";
     return;
   }
+  updateLevelMechanics(deltaTime);
+  updateSymmetryAxes(deltaTime);
   updateBellows(deltaTime);
   updatePressureNetwork(deltaTime);
   updateForgeTemperatures(deltaTime);
@@ -1480,7 +1813,11 @@ function update(deltaTime) {
     return;
   }
   gameState.interaction.active =
-    INTERACTABLES.find((item) => intersectsAABB(playerBounds(), item.bounds)) ??
+    INTERACTABLES.find(
+      (item) =>
+        (item.unlockLevel ?? 1) <= gameState.currentLevel &&
+        intersectsAABB(playerBounds(), item.bounds),
+    ) ??
     null;
 }
 
@@ -1520,7 +1857,12 @@ function getSolidColliders() {
       height: tile.y === GROUND_Y ? GAME_HEIGHT - GROUND_Y : 33,
       floorTile: tile,
     }));
-  return [...floorColliders, ...STATIC_SOLID_COLLIDERS];
+  return [
+    ...floorColliders,
+    ...STATIC_SOLID_COLLIDERS.filter(
+      (collider) => (collider.unlockLevel ?? 1) <= gameState.currentLevel,
+    ),
+  ];
 }
 
 function startFloorTileCountdown(tile) {
@@ -1582,14 +1924,16 @@ function render() {
   drawBackground();
   drawRoseWindow();
   drawSidePatterns();
-  for (const platform of PLATFORMS) {
+  for (const platform of gameState.platforms) {
     drawPlatform(platform.x, platform.y, platform.width);
   }
   drawPlatform(0, GROUND_Y, GAME_WIDTH);
   drawFloorTileOverlays();
   drawForge();
   drawSecondaryHearth();
+  drawTertiaryHearth();
   for (const bellows of gameState.bellows) {
+    if ((bellows.unlockLevel ?? 1) > gameState.currentLevel) continue;
     drawBellows(bellows);
   }
   drawPlayer();
@@ -2004,6 +2348,58 @@ function drawSecondaryHearth() {
   context.fill();
 
   drawHearthWarning(hearth, { x: 906, y: 477, width: 48, height: 43 });
+}
+
+function drawTertiaryHearth() {
+  if (gameState.currentLevel < 3) return;
+  const hearth = gameState.forges.find((forge) => forge.id === "hearth-glass");
+  if (!hearth) throw new Error("The glass hearth is not configured.");
+
+  const heatRatio = Math.min(
+    1,
+    Math.max(
+      0,
+      (hearth.temperature - hearth.minTemperature) /
+        (hearth.maxTemperature - hearth.minTemperature),
+    ),
+  );
+  const glowStrength = 0.18 + heatRatio * 0.72;
+  context.fillStyle = "#44515a";
+  context.fillRect(235, 478, 90, 52);
+  context.fillStyle = "#91aaa2";
+  context.fillRect(228, 468, 104, 13);
+  context.fillStyle = "#d4e4b7";
+  context.fillRect(228, 468, 104, 3);
+  context.fillStyle = "#202c38";
+  context.beginPath();
+  context.roundRect(257, 490, 46, 40, [22, 22, 0, 0]);
+  context.fill();
+
+  const glow = context.createRadialGradient(280, 515, 2, 280, 515, 38);
+  glow.addColorStop(0, `rgba(218, 255, 190, ${glowStrength})`);
+  glow.addColorStop(0.55, `rgba(83, 213, 192, ${glowStrength * 0.8})`);
+  glow.addColorStop(1, "rgba(60, 170, 190, 0)");
+  context.fillStyle = glow;
+  context.fillRect(244, 485, 72, 45);
+
+  const flameHeight = 12 + heatRatio * 24;
+  const sway = Math.sin(gameState.timers.animation * 6 + 2) * 3;
+  context.fillStyle = hearth.status === "overheating" ? "#ff573f" : "#71e5ce";
+  context.beginPath();
+  context.moveTo(266, 529);
+  context.quadraticCurveTo(261 + sway, 515, 272, 529 - flameHeight * 0.55);
+  context.quadraticCurveTo(280, 529 - flameHeight, 289, 529 - flameHeight * 0.48);
+  context.quadraticCurveTo(299 - sway, 516, 294, 529);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#f3ffd1";
+  context.beginPath();
+  context.moveTo(276, 529);
+  context.quadraticCurveTo(275, 519, 281, 529 - flameHeight * 0.58);
+  context.quadraticCurveTo(290, 520, 286, 529);
+  context.closePath();
+  context.fill();
+  drawHearthWarning(hearth, { x: 257, y: 490, width: 46, height: 40 });
 }
 
 function drawHearthWarning(hearth, bounds) {

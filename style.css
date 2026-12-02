@@ -17,6 +17,10 @@ body {
   background: #10121f;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .game-shell {
   position: relative;
   display: grid;
@@ -211,6 +215,14 @@ body {
   color: #88e8c5;
 }
 
+.level-stage-objective {
+  margin: 0.35em 0 0;
+  color: #ffd58a;
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
 .hud-floor-warning {
   min-width: 0;
   margin: 0;
@@ -233,6 +245,8 @@ body {
   right: 1.25%;
   width: 26.25%;
   padding: 0.8%;
+  max-height: 72%;
+  overflow-y: auto;
   border: 1px solid rgba(244, 197, 120, 0.55);
   border-radius: 0.75rem;
   background: rgba(15, 15, 29, 0.9);

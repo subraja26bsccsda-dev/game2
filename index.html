@@ -86,7 +86,16 @@
               <span>Heat the ember hearth</span>
               <span class="hud-objective-state">ACTIVE</span>
             </li>
+            <li
+              data-objective-id="hearth-glass"
+              data-objective-state="active"
+              hidden
+            >
+              <span>Heat the glass hearth</span>
+              <span class="hud-objective-state">ACTIVE</span>
+            </li>
           </ul>
+          <p id="level-stage-objective" class="level-stage-objective" role="status" hidden></p>
         </section>
       </aside>
       <aside
@@ -133,6 +142,27 @@
           ></progress>
           <p id="hearth-east-status" class="temperature-state">
             INSUFFICIENT · Target 520 °C
+          </p>
+        </section>
+        <section
+          id="hearth-glass-card"
+          class="temperature-card"
+          data-heat-state="insufficient"
+          aria-label="Glass Hearth temperature"
+          hidden
+        >
+          <div class="temperature-card-heading">
+            <span>Glass Hearth</span>
+            <output id="hearth-glass-temperature">360 °C</output>
+          </div>
+          <progress
+            id="hearth-glass-meter"
+            max="1500"
+            value="360"
+            aria-label="Glass Hearth temperature"
+          ></progress>
+          <p id="hearth-glass-status" class="temperature-state">
+            INSUFFICIENT · Target 620 °C
           </p>
         </section>
         <p id="temperature-warning" class="temperature-warning" role="status" hidden></p>
@@ -198,7 +228,7 @@
           class="pressure-network-diagram"
           viewBox="0 0 320 128"
           role="img"
-          aria-label="Three bellows feed two interconnected manifolds and hearths"
+          aria-label="One bellows feeds two interconnected manifolds and two hearths"
         >
           <line
             id="pressure-edge-west-feed"
@@ -223,6 +253,7 @@
             y1="58"
             x2="137"
             y2="18"
+            style="display: none"
           ></line>
           <line
             id="pressure-edge-center-east-feed"
@@ -231,6 +262,7 @@
             y1="58"
             x2="137"
             y2="98"
+            style="display: none"
           ></line>
           <line
             id="pressure-edge-east-feed"
@@ -239,6 +271,7 @@
             y1="98"
             x2="137"
             y2="98"
+            style="display: none"
           ></line>
           <line
             id="pressure-edge-east-crossfeed"
@@ -247,6 +280,7 @@
             y1="98"
             x2="137"
             y2="18"
+            style="display: none"
           ></line>
           <line
             id="pressure-edge-manifold-crossflow"
@@ -272,6 +306,24 @@
             x2="277"
             y2="98"
           ></line>
+          <line
+            id="pressure-edge-glass-west-feed"
+            class="network-edge"
+            x1="163"
+            y1="18"
+            x2="277"
+            y2="58"
+            style="display: none"
+          ></line>
+          <line
+            id="pressure-edge-glass-east-feed"
+            class="network-edge"
+            x1="163"
+            y1="98"
+            x2="277"
+            y2="58"
+            style="display: none"
+          ></line>
 
           <g class="network-node">
             <circle
@@ -284,7 +336,7 @@
             <text class="network-node-name" x="20" y="21">W</text>
             <text id="pressure-value-node-west-bellows" class="network-node-pressure" x="20" y="38">0%</text>
           </g>
-          <g class="network-node">
+          <g class="network-node" style="display: none">
             <circle
               id="pressure-node-center-bellows"
               cx="20"
@@ -295,7 +347,7 @@
             <text class="network-node-name" x="20" y="61">C</text>
             <text id="pressure-value-node-center-bellows" class="network-node-pressure" x="20" y="78">0%</text>
           </g>
-          <g class="network-node">
+          <g class="network-node" style="display: none">
             <circle
               id="pressure-node-east-bellows"
               cx="20"
@@ -350,8 +402,19 @@
             <text class="network-node-name" x="290" y="101">H2</text>
             <text id="pressure-value-node-hearth-east" class="network-node-pressure" x="290" y="118">0%</text>
           </g>
+          <g class="network-node" style="display: none">
+            <circle
+              id="pressure-node-hearth-glass"
+              cx="290"
+              cy="58"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="290" y="61">H3</text>
+            <text id="pressure-value-node-hearth-glass" class="network-node-pressure" x="290" y="78">0%</text>
+          </g>
         </svg>
-        <p class="network-legend">W / C / E bellows · M manifolds · H hearths</p>
+        <p id="network-legend" class="network-legend">W bellows · M manifolds · H hearths</p>
       </aside>
     </main>
   </body>
