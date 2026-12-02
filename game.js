@@ -11,17 +11,48 @@ const MAX_MOVE_SPEED = 340;
 const GROUND_Y = 650;
 const PLAYER_WIDTH = 42;
 const PLAYER_HEIGHT = 58;
+const FLOOR_TILE_SIZE = 64;
+const FLOOR_TILE_COLLAPSE_DELAY = 2;
+const FLOOR_TILE_COLLAPSE_DURATION = 0.32;
 const LEVEL_DURATION_SECONDS = 180;
 const PLATFORMS = [
   { x: 185, y: 530, width: 220 },
   { x: 495, y: 440, width: 220 },
   { x: 815, y: 520, width: 250 },
 ];
+const FLOOR_TILE_LAYOUT = [
+  ...PLATFORMS.flatMap((platform, platformIndex) =>
+    Array.from(
+      { length: Math.ceil(platform.width / FLOOR_TILE_SIZE) },
+      (_, tileIndex) => {
+        const x = platform.x + tileIndex * FLOOR_TILE_SIZE;
+        return {
+          id: `platform-${platformIndex + 1}-tile-${tileIndex + 1}`,
+          x,
+          y: platform.y,
+          width: Math.min(FLOOR_TILE_SIZE, platform.x + platform.width - x),
+        };
+      },
+    ),
+  ),
+  ...Array.from({ length: Math.ceil(GAME_WIDTH / FLOOR_TILE_SIZE) }, (_, index) => ({
+    id: `floor-${index + 1}`,
+    x: index * FLOOR_TILE_SIZE,
+    y: GROUND_Y,
+    width: Math.min(FLOOR_TILE_SIZE, GAME_WIDTH - index * FLOOR_TILE_SIZE),
+  })),
+];
+const UNSTABLE_FLOOR_TILE_IDS = new Set([
+  "platform-1-tile-2",
+  "platform-3-tile-1",
+  "floor-4",
+  "floor-8",
+  "floor-14",
+  "floor-18",
+]);
 const FORGE_COLLIDER = { x: 527, y: 482, width: 226, height: 168 };
 const EAST_HEARTH_COLLIDER = { x: 885, y: 458, width: 90, height: 62 };
-const SOLID_COLLIDERS = [
-  ...PLATFORMS.map((platform) => ({ ...platform, height: 33 })),
-  { x: 0, y: GROUND_Y, width: GAME_WIDTH, height: GAME_HEIGHT - GROUND_Y },
+const STATIC_SOLID_COLLIDERS = [
   FORGE_COLLIDER,
   EAST_HEARTH_COLLIDER,
   { x: -PLAYER_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
@@ -231,6 +262,7 @@ canvas.height = GAME_HEIGHT;
 const keys = new Set();
 const gameState = {
   status: "playing",
+  failureReason: null,
   currentLevel: 1,
   score: 0,
   player: {
@@ -295,27 +327,19 @@ const gameState = {
     desiredAngle: axis.initialAngle,
   })),
   selectedSymmetryAxisId: "axis-west-gate",
-  floorTiles: [
-    ...PLATFORMS.map((platform, index) => ({
-      id: `platform-${index + 1}`,
-      x: platform.x,
-      y: platform.y,
-      width: platform.width,
-      condition: "stable",
-      integrity: 100,
-    })),
-    ...Array.from({ length: GAME_WIDTH / 64 }, (_, index) => ({
-      id: `floor-${index + 1}`,
-      x: index * 64,
-      y: GROUND_Y,
-      width: 64,
-      condition: "stable",
-      integrity: 100,
-    })),
-  ],
+  floorTiles: FLOOR_TILE_LAYOUT.map((tile) => ({
+    ...tile,
+    condition: UNSTABLE_FLOOR_TILE_IDS.has(tile.id) ? "unstable" : "stable",
+    state: "intact",
+    triggeredAt: null,
+    collapseAt: null,
+    collapseStartedAt: null,
+    integrity: 100,
+  })),
   objectives: [],
   timers: {
     countdown: LEVEL_DURATION_SECONDS,
+    elapsed: 0,
     interactionMessage: 0,
     animation: 0,
   },
@@ -464,6 +488,7 @@ function initialize() {
 function startLevel(level) {
   gameState.currentLevel = level;
   gameState.status = "playing";
+  gameState.failureReason = null;
   gameState.player.x = 72;
   gameState.player.y = GROUND_Y - PLAYER_HEIGHT;
   gameState.player.velocityX = 0;
@@ -490,6 +515,13 @@ function startLevel(level) {
     axis.desiredAngle = axis.initialAngle;
   }
   gameState.selectedSymmetryAxisId = "axis-west-gate";
+  for (const tile of gameState.floorTiles) {
+    tile.state = "intact";
+    tile.triggeredAt = null;
+    tile.collapseAt = null;
+    tile.collapseStartedAt = null;
+    tile.integrity = 100;
+  }
   updatePressureRouting();
   gameState.forges[0].temperature = 620;
   gameState.forges[0].targetTemperature = Math.min(
@@ -510,6 +542,7 @@ function startLevel(level) {
     gameState.forges[1].targetTemperature + 180,
   );
   gameState.timers.countdown = LEVEL_DURATION_SECONDS;
+  gameState.timers.elapsed = 0;
   gameState.timers.interactionMessage = 0;
   gameState.feedback.forgePulse = 0;
   gameState.interaction.active = null;
@@ -957,6 +990,8 @@ function update(deltaTime) {
   );
   if (gameState.status !== "playing") return;
 
+  gameState.timers.elapsed += deltaTime;
+  updateFloorTiles();
   updateSymmetryAxes(deltaTime);
   gameState.timers.countdown = Math.max(0, gameState.timers.countdown - deltaTime);
   gameState.timers.interactionMessage = Math.max(
@@ -968,6 +1003,7 @@ function update(deltaTime) {
   }
   if (gameState.timers.countdown === 0) {
     gameState.status = "failed";
+    gameState.failureReason = "timeout";
     gameState.interaction.message = "Time ran out. Press R to retry this level.";
     return;
   }
@@ -996,9 +1032,10 @@ function update(deltaTime) {
     }
   }
 
+  const solidColliders = getSolidColliders();
   const previousX = player.x;
   player.x += player.velocityX * deltaTime;
-  for (const collider of SOLID_COLLIDERS) {
+  for (const collider of solidColliders) {
     const overlapsVertically =
       player.y < collider.y + collider.height &&
       player.y + PLAYER_HEIGHT > collider.y;
@@ -1032,8 +1069,9 @@ function update(deltaTime) {
 
   if (player.velocityY >= 0) {
     let landingY = Infinity;
+    let landingCollider = null;
 
-    for (const collider of SOLID_COLLIDERS) {
+    for (const collider of solidColliders) {
       const overlapsHorizontally = horizontalOverlap(
         playerBounds(player.x, nextY),
         collider,
@@ -1045,6 +1083,7 @@ function update(deltaTime) {
         collider.y < landingY
       ) {
         landingY = collider.y;
+        landingCollider = collider;
       }
     }
 
@@ -1053,12 +1092,15 @@ function update(deltaTime) {
       player.velocityY = 0;
       player.grounded = true;
       verticalCollision = true;
+      if (landingCollider.floorTile) {
+        startFloorTileCountdown(landingCollider.floorTile);
+      }
     } else {
       player.y = nextY;
     }
   } else {
     let ceilingY = -Infinity;
-    for (const collider of SOLID_COLLIDERS) {
+    for (const collider of solidColliders) {
       const colliderBottom = collider.y + collider.height;
       const overlapsHorizontally = horizontalOverlap(
         playerBounds(player.x, nextY),
@@ -1089,10 +1131,19 @@ function update(deltaTime) {
   }
 
   if (!verticalCollision) {
-    resolveOverlappingSolid();
+    resolveOverlappingSolid(solidColliders);
   }
 
   player.x = Math.max(0, Math.min(GAME_WIDTH - PLAYER_WIDTH, player.x));
+  if (player.y > GAME_HEIGHT) {
+    player.health = 0;
+    gameState.status = "failed";
+    gameState.failureReason = "fall";
+    gameState.interaction.active = null;
+    gameState.interaction.message = "You fell through the forge floor. Press R to retry.";
+    keys.clear();
+    return;
+  }
   gameState.interaction.active =
     INTERACTABLES.find((item) => intersectsAABB(playerBounds(), item.bounds)) ??
     null;
@@ -1114,8 +1165,55 @@ function intersectsAABB(first, second) {
   );
 }
 
-function resolveOverlappingSolid() {
-  for (const collider of SOLID_COLLIDERS) {
+function getSolidColliders() {
+  const floorColliders = gameState.floorTiles
+    .filter((tile) => tile.state !== "collapsing" && tile.state !== "collapsed")
+    .map((tile) => ({
+      ...tile,
+      height: tile.y === GROUND_Y ? GAME_HEIGHT - GROUND_Y : 33,
+      floorTile: tile,
+    }));
+  return [...floorColliders, ...STATIC_SOLID_COLLIDERS];
+}
+
+function startFloorTileCountdown(tile) {
+  if (tile.condition !== "unstable" || tile.state !== "intact") return;
+  tile.state = "cracking";
+  tile.triggeredAt = gameState.timers.elapsed;
+  tile.collapseAt = tile.triggeredAt + FLOOR_TILE_COLLAPSE_DELAY;
+}
+
+function updateFloorTiles() {
+  for (const tile of gameState.floorTiles) {
+    if (tile.state === "cracking") {
+      const progress = Math.max(
+        0,
+        Math.min(
+          1,
+          (gameState.timers.elapsed - tile.triggeredAt) /
+            FLOOR_TILE_COLLAPSE_DELAY,
+        ),
+      );
+      tile.integrity = 100 * (1 - progress);
+      if (gameState.timers.elapsed >= tile.collapseAt) {
+        tile.state = "collapsing";
+        tile.collapseStartedAt = tile.collapseAt;
+      }
+    }
+
+    if (
+      tile.state === "collapsing" &&
+      gameState.timers.elapsed >=
+        tile.collapseStartedAt + FLOOR_TILE_COLLAPSE_DURATION
+    ) {
+      tile.state = "collapsed";
+      tile.integrity = 0;
+    }
+  }
+}
+
+function resolveOverlappingSolid(solidColliders) {
+  for (const collider of solidColliders) {
     const bounds = playerBounds();
     if (!intersectsAABB(bounds, collider)) continue;
 
@@ -1141,6 +1239,7 @@ function render() {
     drawPlatform(platform.x, platform.y, platform.width);
   }
   drawPlatform(0, GROUND_Y, GAME_WIDTH);
+  drawFloorTileOverlays();
   drawForge();
   drawSecondaryHearth();
   for (const bellows of gameState.bellows) {
@@ -1697,6 +1796,100 @@ function drawPlatform(x, y, width) {
       context.fill();
     }
   }
+
+}
+
+function drawFloorTileOverlays() {
+  for (const tile of gameState.floorTiles) {
+    if (tile.state === "collapsing" || tile.state === "collapsed") {
+      drawFloorTileGap(tile);
+      if (tile.state === "collapsing") {
+        drawCollapsingFloorTile(tile);
+      }
+    } else if (tile.condition === "unstable") {
+      drawFloorTileCracks(tile);
+    }
+  }
+}
+
+function drawFloorTileGap(tile) {
+  const wall = context.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+  wall.addColorStop(0, "#17192c");
+  wall.addColorStop(0.65, "#25263a");
+  wall.addColorStop(1, "#382d35");
+  context.fillStyle = wall;
+  context.fillRect(
+    tile.x,
+    tile.y,
+    tile.width,
+    tile.y === GROUND_Y ? GAME_HEIGHT - tile.y : 33,
+  );
+}
+
+function drawCollapsingFloorTile(tile) {
+  const progress = Math.max(
+    0,
+    Math.min(
+      1,
+      (gameState.timers.elapsed - tile.collapseStartedAt) /
+        FLOOR_TILE_COLLAPSE_DURATION,
+    ),
+  );
+  const isFloor = tile.y === GROUND_Y;
+  context.save();
+  context.globalAlpha = 1 - progress;
+  context.translate(0, progress * 24);
+  context.fillStyle = isFloor ? "#4b3b43" : "#342c3b";
+  context.fillRect(
+    tile.x,
+    tile.y + 5,
+    tile.width,
+    isFloor ? GAME_HEIGHT - tile.y - 5 : 28,
+  );
+  context.fillStyle = isFloor ? "#80604e" : "#76513e";
+  context.fillRect(tile.x, tile.y + 5, tile.width, 8);
+  context.fillStyle = "#d7a364";
+  context.fillRect(tile.x, tile.y, tile.width, 5);
+  context.fillStyle = "#f1ca7e";
+  context.fillRect(tile.x, tile.y, tile.width, 2);
+  context.restore();
+}
+
+function drawFloorTileCracks(tile) {
+  const progress =
+    tile.state === "cracking"
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            (gameState.timers.elapsed - tile.triggeredAt) /
+              FLOOR_TILE_COLLAPSE_DELAY,
+          ),
+        )
+      : 0;
+  const rattle =
+    progress > 0.65
+      ? Math.sin(gameState.timers.animation * 45) * (progress - 0.65) * 5
+      : 0;
+
+  context.save();
+  context.globalAlpha = tile.state === "cracking" ? 0.55 + progress * 0.45 : 0.28;
+  context.strokeStyle = progress > 0.72 ? "#ff685b" : "#f4c578";
+  context.lineWidth = 2;
+  context.lineCap = "round";
+  context.translate(rattle, 0);
+  const centerX = tile.x + tile.width / 2;
+  context.beginPath();
+  context.moveTo(centerX - 8, tile.y + 1);
+  context.lineTo(centerX - 2, tile.y + 7);
+  context.lineTo(centerX - 8, tile.y + 13);
+  context.lineTo(centerX + 2, tile.y + 19);
+  context.lineTo(centerX - 1, tile.y + 26);
+  context.moveTo(centerX - 5, tile.y + 11);
+  context.lineTo(centerX + 6, tile.y + 10);
+  context.lineTo(centerX + 10, tile.y + 15);
+  context.stroke();
+  context.restore();
 }
 
 function drawPlayer() {
@@ -1851,7 +2044,9 @@ function drawStatusOverlay() {
     ? "PAUSED"
     : gameState.status === "won"
       ? "FORGE MASTERED"
-      : "TIME'S UP";
+      : gameState.failureReason === "fall"
+        ? "FLOOR COLLAPSED"
+        : "TIME'S UP";
   context.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
   context.fillStyle = "#f0eaf0";
   context.font = "600 20px system-ui, sans-serif";
