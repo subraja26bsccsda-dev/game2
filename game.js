@@ -16,6 +16,20 @@ const PLATFORMS = [
   { x: 495, y: 440, width: 220 },
   { x: 815, y: 520, width: 250 },
 ];
+const FORGE_COLLIDER = { x: 527, y: 482, width: 226, height: 168 };
+const SOLID_COLLIDERS = [
+  ...PLATFORMS.map((platform) => ({ ...platform, height: 33 })),
+  { x: 0, y: GROUND_Y, width: GAME_WIDTH, height: GAME_HEIGHT - GROUND_Y },
+  FORGE_COLLIDER,
+  { x: -PLAYER_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
+  { x: GAME_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
+];
+const INTERACTABLES = [
+  {
+    label: "forge",
+    bounds: { x: 475, y: 548, width: 330, height: 102 },
+  },
+];
 
 const canvas = document.getElementById("game-canvas");
 if (!(canvas instanceof HTMLCanvasElement)) {
@@ -42,6 +56,10 @@ const player = {
 
 let previousFrameTime = 0;
 let animationTime = 0;
+let activeInteractable = null;
+let interactionMessage = "";
+let interactionMessageTimer = 0;
+let forgePulse = 0;
 
 function initialize() {
   context.imageSmoothingEnabled = true;
@@ -60,6 +78,12 @@ function initialize() {
       player.velocityY = JUMP_VELOCITY;
       player.grounded = false;
     }
+
+    if (!event.repeat && event.code === "KeyE" && activeInteractable) {
+      interactionMessage = `You tend the ${activeInteractable.label}.`;
+      interactionMessageTimer = 2.2;
+      forgePulse = 1;
+    }
   });
 
   window.addEventListener("keyup", (event) => keys.delete(event.code));
@@ -68,6 +92,9 @@ function initialize() {
 
 function update(deltaTime) {
   animationTime += deltaTime;
+  forgePulse = Math.max(0, forgePulse - deltaTime);
+  interactionMessageTimer = Math.max(0, interactionMessageTimer - deltaTime);
+  if (interactionMessageTimer === 0) interactionMessage = "";
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -89,13 +116,31 @@ function update(deltaTime) {
     }
   }
 
+  const previousX = player.x;
   player.x += player.velocityX * deltaTime;
-  player.x = Math.max(0, Math.min(GAME_WIDTH - PLAYER_WIDTH, player.x));
-  if (
-    (player.x === 0 && player.velocityX < 0) ||
-    (player.x === GAME_WIDTH - PLAYER_WIDTH && player.velocityX > 0)
-  ) {
-    player.velocityX = 0;
+  for (const collider of SOLID_COLLIDERS) {
+    const overlapsVertically =
+      player.y < collider.y + collider.height &&
+      player.y + PLAYER_HEIGHT > collider.y;
+    if (!overlapsVertically) continue;
+
+    const crossedRightSide =
+      player.velocityX > 0 &&
+      previousX + PLAYER_WIDTH <= collider.x &&
+      player.x + PLAYER_WIDTH >= collider.x;
+    const crossedLeftSide =
+      player.velocityX < 0 &&
+      previousX >= collider.x + collider.width &&
+      player.x <= collider.x + collider.width;
+    const overlapsNow = intersectsAABB(playerBounds(), collider);
+
+    if (crossedRightSide || (overlapsNow && player.velocityX > 0)) {
+      player.x = collider.x - PLAYER_WIDTH;
+      player.velocityX = 0;
+    } else if (crossedLeftSide || (overlapsNow && player.velocityX < 0)) {
+      player.x = collider.x + collider.width;
+      player.velocityX = 0;
+    }
   }
 
   const previousBottom = player.y + PLAYER_HEIGHT;
@@ -103,22 +148,23 @@ function update(deltaTime) {
   const nextY = player.y + player.velocityY * deltaTime;
   const nextBottom = nextY + PLAYER_HEIGHT;
   player.grounded = false;
+  let verticalCollision = false;
 
   if (player.velocityY >= 0) {
-    const surfaces = [...PLATFORMS, { x: 0, y: GROUND_Y, width: GAME_WIDTH }];
     let landingY = Infinity;
 
-    for (const surface of surfaces) {
-      const overlapsHorizontally =
-        player.x + PLAYER_WIDTH > surface.x &&
-        player.x < surface.x + surface.width;
+    for (const collider of SOLID_COLLIDERS) {
+      const overlapsHorizontally = horizontalOverlap(
+        playerBounds(player.x, nextY),
+        collider,
+      );
       if (
         overlapsHorizontally &&
-        previousBottom <= surface.y &&
-        nextBottom >= surface.y &&
-        surface.y < landingY
+        previousBottom <= collider.y &&
+        nextBottom >= collider.y &&
+        collider.y < landingY
       ) {
-        landingY = surface.y;
+        landingY = collider.y;
       }
     }
 
@@ -126,16 +172,83 @@ function update(deltaTime) {
       player.y = landingY - PLAYER_HEIGHT;
       player.velocityY = 0;
       player.grounded = true;
+      verticalCollision = true;
     } else {
       player.y = nextY;
     }
   } else {
-    player.y = nextY;
+    let ceilingY = -Infinity;
+    for (const collider of SOLID_COLLIDERS) {
+      const colliderBottom = collider.y + collider.height;
+      const overlapsHorizontally = horizontalOverlap(
+        playerBounds(player.x, nextY),
+        collider,
+      );
+      if (
+        overlapsHorizontally &&
+        player.y >= colliderBottom &&
+        nextY <= colliderBottom &&
+        colliderBottom > ceilingY
+      ) {
+        ceilingY = colliderBottom;
+      }
+    }
+
+    if (ceilingY !== -Infinity) {
+      player.y = ceilingY;
+      player.velocityY = 0;
+      verticalCollision = true;
+    } else {
+      player.y = nextY;
+    }
   }
 
   if (player.y < 0) {
     player.y = 0;
     if (player.velocityY < 0) player.velocityY = 0;
+  }
+
+  if (!verticalCollision) {
+    resolveOverlappingSolid();
+  }
+
+  player.x = Math.max(0, Math.min(GAME_WIDTH - PLAYER_WIDTH, player.x));
+  activeInteractable =
+    INTERACTABLES.find((item) => intersectsAABB(playerBounds(), item.bounds)) ??
+    null;
+}
+
+function playerBounds(x = player.x, y = player.y) {
+  return { x, y, width: PLAYER_WIDTH, height: PLAYER_HEIGHT };
+}
+
+function horizontalOverlap(first, second) {
+  return first.x < second.x + second.width && first.x + first.width > second.x;
+}
+
+function intersectsAABB(first, second) {
+  return (
+    horizontalOverlap(first, second) &&
+    first.y < second.y + second.height &&
+    first.y + first.height > second.y
+  );
+}
+
+function resolveOverlappingSolid() {
+  for (const collider of SOLID_COLLIDERS) {
+    const bounds = playerBounds();
+    if (!intersectsAABB(bounds, collider)) continue;
+
+    const overlapTop = bounds.y + bounds.height - collider.y;
+    const overlapBottom = collider.y + collider.height - bounds.y;
+    if (overlapTop <= overlapBottom && player.velocityY >= 0) {
+      player.y = collider.y - PLAYER_HEIGHT;
+      player.velocityY = 0;
+      player.grounded = true;
+    } else {
+      player.y = collider.y + collider.height;
+      player.velocityY = 0;
+    }
   }
 }
 
@@ -427,6 +540,13 @@ function drawForge() {
   context.fillStyle = fireGlow;
   context.fillRect(585, 550, 110, 100);
 
+  if (forgePulse > 0) {
+    context.fillStyle = `rgba(255, 174, 76, ${forgePulse * 0.24})`;
+    context.beginPath();
+    context.ellipse(640, 608, 72, 56, 0, 0, Math.PI * 2);
+    context.fill();
+  }
+
   const flameSway = Math.sin(animationTime * 5) * 5;
   context.fillStyle = "#ffb342";
   context.beginPath();
@@ -613,6 +733,15 @@ function drawControls() {
   context.font = "600 16px system-ui, sans-serif";
   context.fillText("MOVE  A / D  or  \u2190 / \u2192", 28, 38);
   context.fillText("JUMP  W / \u2191 / SPACE", 28, 62);
+
+  if (activeInteractable) {
+    context.fillStyle = "#f4c578";
+    context.fillText(`E  TEND THE ${activeInteractable.label.toUpperCase()}`, 28, 86);
+  }
+  if (interactionMessage) {
+    context.fillStyle = "#ffe4bd";
+    context.fillText(interactionMessage, 28, activeInteractable ? 110 : 86);
+  }
 }
 
 function gameLoop(timestamp) {
