@@ -11,6 +11,7 @@ const MAX_MOVE_SPEED = 340;
 const GROUND_Y = 650;
 const PLAYER_WIDTH = 42;
 const PLAYER_HEIGHT = 58;
+const LEVEL_DURATION_SECONDS = 180;
 const PLATFORMS = [
   { x: 185, y: 530, width: 220 },
   { x: 495, y: 440, width: 220 },
@@ -27,7 +28,20 @@ const SOLID_COLLIDERS = [
 const INTERACTABLES = [
   {
     label: "forge",
+    type: "forge",
     bounds: { x: 475, y: 548, width: 330, height: 102 },
+  },
+  {
+    label: "left bellows",
+    type: "bellows",
+    side: "left",
+    bounds: { x: 30, y: 480, width: 240, height: 170 },
+  },
+  {
+    label: "right bellows",
+    type: "bellows",
+    side: "right",
+    bounds: { x: 1010, y: 480, width: 240, height: 170 },
   },
 ];
 
@@ -45,29 +59,98 @@ canvas.width = GAME_WIDTH;
 canvas.height = GAME_HEIGHT;
 
 const keys = new Set();
-const player = {
-  x: 72,
-  y: GROUND_Y - PLAYER_HEIGHT,
-  velocityX: 0,
-  velocityY: 0,
-  facing: 1,
-  grounded: true,
+const gameState = {
+  status: "playing",
+  currentLevel: 1,
+  score: 0,
+  player: {
+    x: 72,
+    y: GROUND_Y - PLAYER_HEIGHT,
+    velocityX: 0,
+    velocityY: 0,
+    facing: 1,
+    grounded: true,
+    health: 100,
+    maxHealth: 100,
+  },
+  forges: [
+    { id: "hearth", label: "Hearth", temperature: 620, targetTemperature: 900 },
+    { id: "anvil", label: "Anvil", temperature: 280, targetTemperature: 520 },
+  ],
+  bellows: {
+    left: { pressure: 0, maxPressure: 100 },
+    right: { pressure: 0, maxPressure: 100 },
+  },
+  symmetryAxes: [
+    { x: 640, y: 250, angle: 0 },
+    { x: 640, y: 250, angle: Math.PI / 2 },
+    { x: 168, y: 412, angle: Math.PI / 2 },
+    { x: 1112, y: 412, angle: Math.PI / 2 },
+  ],
+  floorTiles: [
+    ...PLATFORMS.map((platform, index) => ({
+      id: `platform-${index + 1}`,
+      x: platform.x,
+      y: platform.y,
+      width: platform.width,
+      condition: "stable",
+      integrity: 100,
+    })),
+    ...Array.from({ length: GAME_WIDTH / 64 }, (_, index) => ({
+      id: `floor-${index + 1}`,
+      x: index * 64,
+      y: GROUND_Y,
+      width: 64,
+      condition: "stable",
+      integrity: 100,
+    })),
+  ],
+  objectives: [],
+  timers: {
+    countdown: LEVEL_DURATION_SECONDS,
+    interactionMessage: 0,
+    animation: 0,
+  },
+  interaction: { active: null, message: "" },
+  feedback: { forgePulse: 0 },
 };
+const player = gameState.player;
 
 let previousFrameTime = 0;
-let animationTime = 0;
-let activeInteractable = null;
-let interactionMessage = "";
-let interactionMessageTimer = 0;
-let forgePulse = 0;
 
 function initialize() {
   context.imageSmoothingEnabled = true;
+  startLevel(gameState.currentLevel);
 
   window.addEventListener("keydown", (event) => {
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) {
+    if (
+      ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "Escape"].includes(
+        event.code,
+      )
+    ) {
       event.preventDefault();
     }
+
+    if (!event.repeat && ["KeyP", "Escape"].includes(event.code)) {
+      if (gameState.status === "playing") {
+        gameState.status = "paused";
+        keys.clear();
+      } else if (gameState.status === "paused") {
+        gameState.status = "playing";
+      }
+      return;
+    }
+
+    if (
+      !event.repeat &&
+      ["Enter", "KeyR"].includes(event.code) &&
+      ["won", "failed"].includes(gameState.status)
+    ) {
+      startLevel(gameState.currentLevel + (gameState.status === "won" ? 1 : 0));
+      return;
+    }
+
+    if (gameState.status !== "playing") return;
 
     keys.add(event.code);
     if (
@@ -79,10 +162,8 @@ function initialize() {
       player.grounded = false;
     }
 
-    if (!event.repeat && event.code === "KeyE" && activeInteractable) {
-      interactionMessage = `You tend the ${activeInteractable.label}.`;
-      interactionMessageTimer = 2.2;
-      forgePulse = 1;
+    if (!event.repeat && event.code === "KeyE" && gameState.interaction.active) {
+      interactWith(gameState.interaction.active);
     }
   });
 
@@ -90,11 +171,116 @@ function initialize() {
   window.addEventListener("blur", () => keys.clear());
 }
 
+function startLevel(level) {
+  gameState.currentLevel = level;
+  gameState.status = "playing";
+  gameState.player.x = 72;
+  gameState.player.y = GROUND_Y - PLAYER_HEIGHT;
+  gameState.player.velocityX = 0;
+  gameState.player.velocityY = 0;
+  gameState.player.facing = 1;
+  gameState.player.grounded = true;
+  gameState.player.health = gameState.player.maxHealth;
+  gameState.bellows.left.pressure = 0;
+  gameState.bellows.right.pressure = 0;
+  gameState.forges[0].temperature = 620;
+  gameState.forges[0].targetTemperature = 900 + (level - 1) * 120;
+  gameState.forges[1].temperature = 280;
+  gameState.forges[1].targetTemperature = 520 + (level - 1) * 80;
+  gameState.timers.countdown = LEVEL_DURATION_SECONDS;
+  gameState.timers.interactionMessage = 0;
+  gameState.feedback.forgePulse = 0;
+  gameState.interaction.active = null;
+  gameState.interaction.message = "";
+  gameState.objectives = [
+    { id: "hearth", label: "Heat the hearth", completed: false },
+    { id: "anvil", label: "Temper the anvil", completed: false },
+  ];
+  keys.clear();
+  updateObjectives();
+}
+
+function interactWith(interactable) {
+  if (interactable.type === "bellows") {
+    const bellows = gameState.bellows[interactable.side];
+    const previousPressure = bellows.pressure;
+    bellows.pressure = Math.min(bellows.maxPressure, bellows.pressure + 35);
+    if (bellows.pressure > previousPressure) {
+      gameState.score += 5;
+      gameState.interaction.message = `${interactable.label} pressure: ${bellows.pressure}%`;
+      gameState.timers.interactionMessage = 2.2;
+    } else {
+      gameState.interaction.message = `${interactable.label} is fully pressurized.`;
+      gameState.timers.interactionMessage = 2.2;
+    }
+    return;
+  }
+
+  const pressure = Math.max(
+    gameState.bellows.left.pressure,
+    gameState.bellows.right.pressure,
+  );
+  if (pressure < 20) {
+    gameState.interaction.message = "Pump a bellows before tending the forge.";
+    gameState.timers.interactionMessage = 2.2;
+    return;
+  }
+
+  for (const forge of gameState.forges) {
+    const temperatureIncrease = 40 + pressure * 0.8;
+    forge.temperature = Math.min(
+      forge.targetTemperature,
+      forge.temperature + temperatureIncrease,
+    );
+  }
+  gameState.bellows.left.pressure = Math.max(
+    0,
+    gameState.bellows.left.pressure - 12,
+  );
+  gameState.bellows.right.pressure = Math.max(
+    0,
+    gameState.bellows.right.pressure - 12,
+  );
+  gameState.score += 10;
+  gameState.feedback.forgePulse = 1;
+  gameState.interaction.message = "The forge roars to life!";
+  gameState.timers.interactionMessage = 2.2;
+  updateObjectives();
+}
+
+function updateObjectives() {
+  gameState.objectives[0].completed =
+    gameState.forges[0].temperature >= gameState.forges[0].targetTemperature;
+  gameState.objectives[1].completed =
+    gameState.forges[1].temperature >= gameState.forges[1].targetTemperature;
+  if (gameState.objectives.every((objective) => objective.completed)) {
+    gameState.status = "won";
+    gameState.interaction.message = "Forge mastered! Press Enter for the next level.";
+    gameState.timers.interactionMessage = 0;
+  }
+}
+
 function update(deltaTime) {
-  animationTime += deltaTime;
-  forgePulse = Math.max(0, forgePulse - deltaTime);
-  interactionMessageTimer = Math.max(0, interactionMessageTimer - deltaTime);
-  if (interactionMessageTimer === 0) interactionMessage = "";
+  gameState.timers.animation += deltaTime;
+  gameState.feedback.forgePulse = Math.max(
+    0,
+    gameState.feedback.forgePulse - deltaTime,
+  );
+  if (gameState.status !== "playing") return;
+
+  gameState.timers.countdown = Math.max(0, gameState.timers.countdown - deltaTime);
+  gameState.timers.interactionMessage = Math.max(
+    0,
+    gameState.timers.interactionMessage - deltaTime,
+  );
+  if (gameState.timers.interactionMessage === 0) {
+    gameState.interaction.message = "";
+  }
+  if (gameState.timers.countdown === 0) {
+    gameState.status = "failed";
+    gameState.interaction.message = "Time ran out. Press R to retry this level.";
+    return;
+  }
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -213,7 +399,7 @@ function update(deltaTime) {
   }
 
   player.x = Math.max(0, Math.min(GAME_WIDTH - PLAYER_WIDTH, player.x));
-  activeInteractable =
+  gameState.interaction.active =
     INTERACTABLES.find((item) => intersectsAABB(playerBounds(), item.bounds)) ??
     null;
 }
@@ -258,8 +444,8 @@ function render() {
   drawRoseWindow();
   drawSidePatterns();
   drawForge();
-  drawBellows(74, 490, 1);
-  drawBellows(GAME_WIDTH - 74, 490, -1);
+  drawBellows(74, 490, 1, gameState.bellows.left.pressure);
+  drawBellows(GAME_WIDTH - 74, 490, -1, gameState.bellows.right.pressure);
 
   for (const platform of PLATFORMS) {
     drawPlatform(platform.x, platform.y, platform.width);
@@ -267,6 +453,8 @@ function render() {
   drawPlatform(0, GROUND_Y, GAME_WIDTH);
   drawPlayer();
   drawControls();
+  drawStatusHud();
+  drawStatusOverlay();
 }
 
 function drawBackground() {
@@ -540,14 +728,14 @@ function drawForge() {
   context.fillStyle = fireGlow;
   context.fillRect(585, 550, 110, 100);
 
-  if (forgePulse > 0) {
-    context.fillStyle = `rgba(255, 174, 76, ${forgePulse * 0.24})`;
+  if (gameState.feedback.forgePulse > 0) {
+    context.fillStyle = `rgba(255, 174, 76, ${gameState.feedback.forgePulse * 0.24})`;
     context.beginPath();
     context.ellipse(640, 608, 72, 56, 0, 0, Math.PI * 2);
     context.fill();
   }
 
-  const flameSway = Math.sin(animationTime * 5) * 5;
+  const flameSway = Math.sin(gameState.timers.animation * 5) * 5;
   context.fillStyle = "#ffb342";
   context.beginPath();
   context.moveTo(611, 637);
@@ -565,7 +753,7 @@ function drawForge() {
   context.fill();
 }
 
-function drawBellows(x, y, direction) {
+function drawBellows(x, y, direction, pressure) {
   context.save();
   context.translate(x, y);
   context.scale(direction, 1);
@@ -621,6 +809,11 @@ function drawBellows(x, y, direction) {
   context.lineTo(x + direction * 80, y - 2);
   context.stroke();
   context.restore();
+
+  context.fillStyle = "#211a2a";
+  context.fillRect(x - 4, y + 51, 52, 8);
+  context.fillStyle = pressure > 65 ? "#f3c66f" : "#75d9bd";
+  context.fillRect(x - 2, y + 53, 48 * (pressure / 100), 4);
 }
 
 function drawPlatform(x, y, width) {
@@ -666,8 +859,10 @@ function drawPlatform(x, y, width) {
 
 function drawPlayer() {
   const running = player.grounded && Math.abs(player.velocityX) > 25;
-  const swing = running ? Math.sin(animationTime * 14) * 0.55 : 0;
-  const bob = player.grounded && !running ? Math.sin(animationTime * 3) * 1.2 : 0;
+  const swing = running ? Math.sin(gameState.timers.animation * 14) * 0.55 : 0;
+  const bob = player.grounded && !running
+    ? Math.sin(gameState.timers.animation * 3) * 1.2
+    : 0;
 
   context.save();
   context.translate(
@@ -734,14 +929,94 @@ function drawControls() {
   context.fillText("MOVE  A / D  or  \u2190 / \u2192", 28, 38);
   context.fillText("JUMP  W / \u2191 / SPACE", 28, 62);
 
-  if (activeInteractable) {
+  if (gameState.interaction.active) {
+    const action = gameState.interaction.active.type === "bellows" ? "PUMP" : "TEND";
     context.fillStyle = "#f4c578";
-    context.fillText(`E  TEND THE ${activeInteractable.label.toUpperCase()}`, 28, 86);
+    context.fillText(
+      `E  ${action} THE ${gameState.interaction.active.label.toUpperCase()}`,
+      28,
+      86,
+    );
   }
-  if (interactionMessage) {
+  if (gameState.interaction.message) {
     context.fillStyle = "#ffe4bd";
-    context.fillText(interactionMessage, 28, activeInteractable ? 110 : 86);
+    context.fillText(
+      gameState.interaction.message,
+      28,
+      gameState.interaction.active ? 110 : 86,
+    );
   }
+}
+
+function drawStatusHud() {
+  context.fillStyle = "rgba(15, 15, 29, 0.82)";
+  context.beginPath();
+  context.roundRect(924, 16, 336, 160, 12);
+  context.fill();
+
+  context.fillStyle = "#f4c578";
+  context.font = "700 16px system-ui, sans-serif";
+  context.fillText(
+    `LEVEL ${gameState.currentLevel}    SCORE ${gameState.score}`,
+    942,
+    41,
+  );
+
+  const remainingSeconds = Math.ceil(gameState.timers.countdown);
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = String(remainingSeconds % 60).padStart(2, "0");
+  context.fillStyle = remainingSeconds < 30 ? "#ff8c77" : "#e4e3ef";
+  context.font = "600 14px system-ui, sans-serif";
+  context.fillText(
+    `TIME ${minutes}:${seconds}    HEALTH ${gameState.player.health}/${gameState.player.maxHealth}`,
+    942,
+    64,
+  );
+
+  context.fillStyle = "#e4e3ef";
+  context.fillText(
+    `HEARTH ${Math.round(gameState.forges[0].temperature)} / ${gameState.forges[0].targetTemperature} C`,
+    942,
+    89,
+  );
+  context.fillText(
+    `ANVIL  ${Math.round(gameState.forges[1].temperature)} / ${gameState.forges[1].targetTemperature} C`,
+    942,
+    111,
+  );
+  context.fillText(
+    `BELLOWS  L ${gameState.bellows.left.pressure}%  R ${gameState.bellows.right.pressure}%`,
+    942,
+    133,
+  );
+  const completed = gameState.objectives.filter((objective) => objective.completed).length;
+  context.fillStyle = "#9ce5d2";
+  context.fillText(`OBJECTIVES ${completed}/${gameState.objectives.length}   P PAUSE`, 942, 157);
+}
+
+function drawStatusOverlay() {
+  if (gameState.status === "playing") return;
+
+  context.fillStyle = "rgba(10, 10, 22, 0.72)";
+  context.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  context.textAlign = "center";
+  context.fillStyle = "#f4c578";
+  context.font = "700 48px system-ui, sans-serif";
+  const title = gameState.status === "paused"
+    ? "PAUSED"
+    : gameState.status === "won"
+      ? "FORGE MASTERED"
+      : "TIME'S UP";
+  context.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
+  context.fillStyle = "#f0eaf0";
+  context.font = "600 20px system-ui, sans-serif";
+  const hint = gameState.status === "paused"
+    ? "Press P or Escape to resume"
+    : gameState.status === "won"
+      ? "Press Enter for the next level"
+      : "Press R to retry";
+  context.fillText(hint, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
+  context.textAlign = "start";
 }
 
 function gameLoop(timestamp) {
