@@ -329,6 +329,21 @@ body {
   animation: hearth-overheat 0.8s ease-in-out infinite alternate;
 }
 
+.temperature-panel[data-alert="critical"] {
+  border-color: rgba(255, 104, 91, 0.95);
+}
+
+.temperature-card[data-critical-state="low"],
+.temperature-card[data-critical-state="high"] {
+  border-left-color: #ff685b;
+  animation: hearth-overheat 0.65s ease-in-out infinite alternate;
+}
+
+.temperature-card[data-critical-state="low"] .temperature-state,
+.temperature-card[data-critical-state="high"] .temperature-state {
+  color: #ff9382;
+}
+
 .temperature-card[data-heat-state="overheating"] .temperature-state,
 .temperature-warning {
   color: #ff9382;

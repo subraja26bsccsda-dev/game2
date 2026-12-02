@@ -33,6 +33,11 @@ const LEVEL_PLATFORM_ADDITIONS = {
     { x: 200, y: 285, width: 180 },
     { x: 920, y: 280, width: 180 },
   ],
+  5: [
+    { x: 40, y: 320, width: 170 },
+    { x: 555, y: 250, width: 180 },
+    { x: 1070, y: 330, width: 170 },
+  ],
 };
 const LEVEL_UNSTABLE_TILE_ADDITIONS = {
   2: ["platform-4-tile-2", "platform-5-tile-1"],
@@ -45,40 +50,153 @@ const LEVEL_UNSTABLE_TILE_ADDITIONS = {
     "floor-17",
     "floor-19",
   ],
+  5: [
+    "platform-11-tile-2",
+    "platform-12-tile-2",
+    "platform-13-tile-1",
+    "floor-2",
+    "floor-10",
+    "floor-16",
+  ],
 };
 const LEVEL_RULES = {
   1: {
     duration: AWAKENING_LEVEL_DURATION_SECONDS,
     overheatMargin: 180,
+    highFailureGraceSeconds: 40,
     forges: {
-      "hearth-west": { temperature: 620, target: 740, coolingRate: 2 },
-      "hearth-east": { temperature: 280, target: 400, coolingRate: 3 },
+      "hearth-west": {
+        temperature: 620,
+        target: 740,
+        coolingRate: 2,
+        criticalLow: 250,
+        criticalHigh: 1400,
+        failureGraceSeconds: 40,
+      },
+      "hearth-east": {
+        temperature: 280,
+        target: 400,
+        coolingRate: 3,
+        criticalLow: 150,
+        criticalHigh: 1200,
+        failureGraceSeconds: 40,
+      },
     },
   },
   2: {
     duration: LEVEL_DURATION_SECONDS,
     overheatMargin: 180,
+    highFailureGraceSeconds: 30,
     forges: {
-      "hearth-west": { temperature: 620, target: 1020, coolingRate: 6 },
-      "hearth-east": { temperature: 280, target: 600, coolingRate: 9 },
+      "hearth-west": {
+        temperature: 620,
+        target: 1020,
+        coolingRate: 6,
+        criticalLow: 400,
+        criticalHigh: 1450,
+        failureGraceSeconds: 30,
+      },
+      "hearth-east": {
+        temperature: 280,
+        target: 600,
+        coolingRate: 9,
+        criticalLow: 250,
+        criticalHigh: 1350,
+        failureGraceSeconds: 30,
+      },
     },
   },
   3: {
     duration: ADVANCED_LEVEL_DURATION_SECONDS,
     overheatMargin: 170,
+    highFailureGraceSeconds: 25,
     forges: {
-      "hearth-west": { temperature: 620, target: 1060, coolingRate: 7 },
-      "hearth-east": { temperature: 280, target: 720, coolingRate: 10 },
-      "hearth-glass": { temperature: 360, target: 620, coolingRate: 8 },
+      "hearth-west": {
+        temperature: 620,
+        target: 1060,
+        coolingRate: 7,
+        criticalLow: 420,
+        criticalHigh: 1460,
+        failureGraceSeconds: 25,
+      },
+      "hearth-east": {
+        temperature: 280,
+        target: 720,
+        coolingRate: 10,
+        criticalLow: 250,
+        criticalHigh: 1400,
+        failureGraceSeconds: 25,
+      },
+      "hearth-glass": {
+        temperature: 360,
+        target: 620,
+        coolingRate: 8,
+        criticalLow: 240,
+        criticalHigh: 1350,
+        failureGraceSeconds: 25,
+      },
     },
   },
   4: {
     duration: EXPERT_LEVEL_DURATION_SECONDS,
     overheatMargin: 130,
+    highFailureGraceSeconds: 5,
     forges: {
-      "hearth-west": { temperature: 620, target: 1260, coolingRate: 9 },
-      "hearth-east": { temperature: 280, target: 690, coolingRate: 13 },
-      "hearth-glass": { temperature: 360, target: 980, coolingRate: 11 },
+      "hearth-west": {
+        temperature: 620,
+        target: 1260,
+        coolingRate: 9,
+        criticalLow: 500,
+        criticalHigh: 1460,
+        failureGraceSeconds: 18,
+      },
+      "hearth-east": {
+        temperature: 280,
+        target: 690,
+        coolingRate: 13,
+        criticalLow: 250,
+        criticalHigh: 1400,
+        failureGraceSeconds: 18,
+      },
+      "hearth-glass": {
+        temperature: 360,
+        target: 980,
+        coolingRate: 11,
+        criticalLow: 320,
+        criticalHigh: 1450,
+        failureGraceSeconds: 18,
+      },
+    },
+  },
+  5: {
+    duration: 75,
+    overheatMargin: 150,
+    highFailureGraceSeconds: 1.5,
+    forges: {
+      "hearth-west": {
+        temperature: 850,
+        target: 1320,
+        coolingRate: 12,
+        criticalLow: 650,
+        criticalHigh: 1495,
+        failureGraceSeconds: 10,
+      },
+      "hearth-east": {
+        temperature: 560,
+        target: 1000,
+        coolingRate: 15,
+        criticalLow: 450,
+        criticalHigh: 1400,
+        failureGraceSeconds: 10,
+      },
+      "hearth-glass": {
+        temperature: 760,
+        target: 1160,
+        coolingRate: 14,
+        criticalLow: 500,
+        criticalHigh: 1450,
+        failureGraceSeconds: 10,
+      },
     },
   },
 };
@@ -121,7 +239,7 @@ function getLevelPlatforms(level) {
   const platforms = [...PLATFORMS];
   for (
     let currentLevel = 2;
-    currentLevel <= Math.min(level, 4);
+    currentLevel <= Math.min(level, 5);
     currentLevel += 1
   ) {
     platforms.push(...(LEVEL_PLATFORM_ADDITIONS[currentLevel] ?? []));
@@ -169,7 +287,7 @@ function getUnstableFloorTileIds(level) {
   const tileIds = new Set(UNSTABLE_FLOOR_TILE_IDS);
   for (
     let currentLevel = 2;
-    currentLevel <= Math.min(level, 4);
+    currentLevel <= Math.min(level, 5);
     currentLevel += 1
   ) {
     for (const tileId of LEVEL_UNSTABLE_TILE_ADDITIONS[currentLevel] ?? []) {
@@ -458,6 +576,12 @@ const gameState = {
       temperature: 620,
       minTemperature: 100,
       maxTemperature: 1500,
+      criticalLowTemperature: 250,
+      criticalHighTemperature: 1450,
+      failureGraceSeconds: 30,
+      highFailureGraceSeconds: 30,
+      criticalElapsed: 0,
+      criticalCondition: null,
       targetTemperature: 900,
       overheatTemperature: 1080,
       coolingRate: 6,
@@ -471,6 +595,12 @@ const gameState = {
       temperature: 280,
       minTemperature: 100,
       maxTemperature: 1500,
+      criticalLowTemperature: 150,
+      criticalHighTemperature: 1400,
+      failureGraceSeconds: 30,
+      highFailureGraceSeconds: 30,
+      criticalElapsed: 0,
+      criticalCondition: null,
       targetTemperature: 520,
       overheatTemperature: 700,
       coolingRate: 9,
@@ -485,6 +615,12 @@ const gameState = {
       temperature: 360,
       minTemperature: 100,
       maxTemperature: 1500,
+      criticalLowTemperature: 240,
+      criticalHighTemperature: 1400,
+      failureGraceSeconds: 25,
+      highFailureGraceSeconds: 25,
+      criticalElapsed: 0,
+      criticalCondition: null,
       targetTemperature: 620,
       overheatTemperature: 790,
       coolingRate: 8,
@@ -534,6 +670,7 @@ const gameState = {
     axisShiftElapsed: 0,
     axisShiftCount: 0,
     nextPressureEventAt: 5,
+    finalSyncRemaining: 0,
     randomSeed: 1,
   },
   tutorial: {
@@ -720,10 +857,29 @@ function initialize() {
 
     if (
       !event.repeat &&
-      ["Enter", "KeyR"].includes(event.code) &&
+      event.code === "KeyR" &&
       ["won", "failed"].includes(gameState.status)
     ) {
-      startLevel(gameState.currentLevel + (gameState.status === "won" ? 1 : 0));
+      startLevel(gameState.currentLevel);
+      return;
+    }
+
+    if (
+      !event.repeat &&
+      event.code === "Enter" &&
+      gameState.status === "failed"
+    ) {
+      startLevel(gameState.currentLevel);
+      return;
+    }
+
+    if (
+      !event.repeat &&
+      event.code === "Enter" &&
+      gameState.status === "won" &&
+      gameState.currentLevel < 5
+    ) {
+      startLevel(gameState.currentLevel + 1);
       return;
     }
 
@@ -813,7 +969,7 @@ function startLevel(level) {
   gameState.currentLevel = level;
   gameState.status = "playing";
   gameState.failureReason = null;
-  const rules = LEVEL_RULES[Math.min(Math.max(1, level), 4)];
+  const rules = LEVEL_RULES[Math.min(Math.max(1, level), 5)];
   const unstableTileIds = getUnstableFloorTileIds(level);
   gameState.platforms = getLevelPlatforms(level);
   gameState.floorTiles = createFloorTileLayout(gameState.platforms).map((tile) => ({
@@ -836,6 +992,7 @@ function startLevel(level) {
     axisShiftElapsed: 0,
     axisShiftCount: 0,
     nextPressureEventAt: 5,
+    finalSyncRemaining: 0,
     randomSeed: (0x9e3779b9 ^ level) >>> 0,
   };
   gameState.player.x = 72;
@@ -885,11 +1042,19 @@ function startLevel(level) {
     if (!settings) {
       forge.temperature = forge.initialTemperature;
       forge.status = "insufficient";
+      forge.criticalElapsed = 0;
+      forge.criticalCondition = null;
       continue;
     }
     forge.temperature = settings.temperature;
     forge.coolingRate = settings.coolingRate;
     forge.targetTemperature = settings.target;
+    forge.criticalLowTemperature = settings.criticalLow;
+    forge.criticalHighTemperature = settings.criticalHigh;
+    forge.failureGraceSeconds = settings.failureGraceSeconds;
+    forge.highFailureGraceSeconds = rules.highFailureGraceSeconds;
+    forge.criticalElapsed = 0;
+    forge.criticalCondition = null;
     forge.overheatTemperature = Math.min(
       forge.maxTemperature,
       settings.target + rules.overheatMargin,
@@ -1126,8 +1291,12 @@ function updateLevelMechanics(deltaTime) {
   if (level < 3) return;
 
   const mechanics = gameState.levelMechanics;
-  const shiftInterval = level >= 4 ? 4.5 : 12;
-  mechanics.axisShiftElapsed += deltaTime;
+  const shiftInterval = level >= 5 ? 1.8 : level === 4 ? 4.5 : 12;
+  if (level === 5 && gameState.objectiveStage === 2) {
+    mechanics.axisShiftElapsed = 0;
+  } else {
+    mechanics.axisShiftElapsed += deltaTime;
+  }
   if (mechanics.axisShiftElapsed >= shiftInterval) {
     mechanics.axisShiftElapsed -= shiftInterval;
     if (level === 3) {
@@ -1145,6 +1314,25 @@ function updateLevelMechanics(deltaTime) {
         axis.desiredAngle = normalizeAxisAngle(
           axis.desiredAngle + (direction * 10 * Math.PI) / 180,
         );
+      }
+    } else if (level === 5) {
+      const axis = gameState.symmetryAxes[
+        mechanics.axisShiftCount % gameState.symmetryAxes.length
+      ];
+      const sweep = Math.floor(
+        mechanics.axisShiftCount / gameState.symmetryAxes.length,
+      );
+      const direction = sweep % 2 === 0 ? 1 : -1;
+      const degrees = 18 + Math.floor(nextLevelRandom() * 9);
+      axis.desiredAngle = normalizeAxisAngle(
+        axis.desiredAngle + (direction * degrees * Math.PI) / 180,
+      );
+      if (
+        mechanics.axisShiftCount > 0 &&
+        mechanics.axisShiftCount % gameState.symmetryAxes.length === 0
+      ) {
+        gameState.interaction.message = "The rose axes reversed rotation!";
+        gameState.timers.interactionMessage = 2.2;
       }
     } else {
       const axis = gameState.symmetryAxes[
@@ -1197,7 +1385,8 @@ function updateLevelMechanics(deltaTime) {
     gameState.timers.interactionMessage = 2.2;
   }
   mechanics.nextPressureEventAt =
-    gameState.timers.elapsed + 5 + nextLevelRandom() * 4;
+    gameState.timers.elapsed +
+    (level >= 5 ? 3 + nextLevelRandom() * 2 : 5 + nextLevelRandom() * 4);
 }
 
 function getBellowsPressureNode(bellows) {
@@ -1221,6 +1410,17 @@ function consumeForgePressure(nodeId, amount) {
   const node = getPressureNode(nodeId);
   if (!node || !Number.isFinite(amount) || amount <= 0) return;
   node.pressure = clampPressure(node.pressure - amount, node.capacity);
+}
+
+function failGame(reason, message) {
+  gameState.status = "failed";
+  gameState.failureReason = reason;
+  gameState.interaction.active = null;
+  gameState.interaction.message = message;
+  gameState.timers.interactionMessage = 0;
+  keys.clear();
+  player.velocityX = 0;
+  player.velocityY = 0;
 }
 
 function updatePressureNetwork(deltaTime) {
@@ -1330,12 +1530,64 @@ function setPressureRoute(connectionId, share, efficiency) {
 }
 
 function updateForgeTemperatures(deltaTime) {
+  if (!Number.isFinite(deltaTime) || deltaTime < 0) {
+    failGame(
+      "temperature-system",
+      "Invalid forge timing data. Press R to restart this level.",
+    );
+    return;
+  }
+
   for (const forge of getActiveForges()) {
+    const values = [
+      forge.temperature,
+      forge.minTemperature,
+      forge.maxTemperature,
+      forge.criticalLowTemperature,
+      forge.criticalHighTemperature,
+      forge.targetTemperature,
+      forge.overheatTemperature,
+      forge.coolingRate,
+      forge.failureGraceSeconds,
+      forge.highFailureGraceSeconds,
+      forge.criticalElapsed,
+    ];
+    const validConfiguration =
+      values.every(Number.isFinite) &&
+      forge.minTemperature < forge.maxTemperature &&
+      forge.temperature >= forge.minTemperature &&
+      forge.temperature <= forge.maxTemperature &&
+      forge.minTemperature <= forge.criticalLowTemperature &&
+      forge.criticalLowTemperature < forge.targetTemperature &&
+      forge.targetTemperature < forge.overheatTemperature &&
+      forge.overheatTemperature < forge.criticalHighTemperature &&
+      forge.criticalHighTemperature <= forge.maxTemperature &&
+      forge.coolingRate >= 0 &&
+      forge.failureGraceSeconds > 0 &&
+      forge.highFailureGraceSeconds > 0 &&
+      forge.criticalElapsed >= 0;
+    if (!validConfiguration) {
+      failGame(
+        "temperature-system",
+        `${forge.label} temperature controls are unstable. Press R to restart.`,
+      );
+      return;
+    }
+
+    const cooledTemperature =
+      forge.temperature - forge.coolingRate * deltaTime;
+    if (!Number.isFinite(cooledTemperature)) {
+      failGame(
+        "temperature-system",
+        `${forge.label} produced an invalid temperature. Press R to restart.`,
+      );
+      return;
+    }
     forge.temperature = Math.max(
       forge.minTemperature,
       Math.min(
         forge.maxTemperature,
-        forge.temperature - forge.coolingRate * deltaTime,
+        cooledTemperature,
       ),
     );
     if (forge.temperature >= forge.overheatTemperature) {
@@ -1345,37 +1597,122 @@ function updateForgeTemperatures(deltaTime) {
     } else {
       forge.status = "ready";
     }
+
+    const criticalCondition =
+      forge.criticalCondition === "high" &&
+      forge.temperature >= forge.overheatTemperature
+        ? "high"
+        : forge.temperature < forge.criticalLowTemperature
+        ? "low"
+        : forge.temperature >= forge.criticalHighTemperature
+          ? "high"
+          : null;
+    if (criticalCondition === null) {
+      forge.criticalCondition = null;
+      forge.criticalElapsed = 0;
+      continue;
+    }
+    if (forge.criticalCondition !== criticalCondition) {
+      forge.criticalCondition = criticalCondition;
+      forge.criticalElapsed = 0;
+    }
+    const criticalGrace =
+      criticalCondition === "high"
+        ? forge.highFailureGraceSeconds
+        : forge.failureGraceSeconds;
+    forge.criticalElapsed += deltaTime;
+    if (forge.criticalElapsed >= criticalGrace) {
+      const cause =
+        criticalCondition === "low" ? "critically cold" : "critically hot";
+      failGame(
+        "critical-temperature",
+        `${forge.label} is ${cause}. Press R to restart this level.`,
+      );
+      return;
+    }
   }
 }
 
 function updateTemperatureIndicators() {
   const activeForges = getActiveForges();
   temperaturePanel.dataset.forgeCount = String(activeForges.length);
+  const systemFault = gameState.failureReason === "temperature-system";
   for (const indicator of forgeIndicators) {
     const { forge, card, value, meter, status } = indicator;
     const active = (forge.unlockLevel ?? 1) <= gameState.currentLevel;
     card.hidden = !active;
     if (!active) continue;
-    value.value = `${Math.round(forge.temperature)} °C`;
-    meter.max = forge.maxTemperature;
-    meter.value = forge.temperature;
-    card.dataset.heatState = forge.status;
-    status.textContent =
-      forge.status === "overheating"
-        ? `OVERHEATING · Cool below ${forge.overheatTemperature} °C`
-        : forge.status === "insufficient"
-          ? `INSUFFICIENT · Target ${forge.targetTemperature} °C`
-          : `READY · Target ${forge.targetTemperature} °C`;
+    const validReading = Number.isFinite(forge.temperature);
+    value.value = validReading ? `${Math.round(forge.temperature)} °C` : "FAULT";
+    meter.max =
+      Number.isFinite(forge.maxTemperature) && forge.maxTemperature > 0
+        ? forge.maxTemperature
+        : 1500;
+    meter.value = validReading ? forge.temperature : 0;
+    card.dataset.heatState =
+      systemFault || !validReading ? "overheating" : forge.status;
+    card.dataset.criticalState =
+      systemFault || !validReading ? "high" : forge.criticalCondition ?? "normal";
+    if (systemFault) {
+      status.textContent = "SYSTEM FAULT · RESTART LEVEL";
+      continue;
+    }
+    if (forge.criticalCondition) {
+      const criticalGrace =
+        forge.criticalCondition === "high"
+          ? forge.highFailureGraceSeconds
+          : forge.failureGraceSeconds;
+      const remaining = Math.max(
+        0,
+        criticalGrace - forge.criticalElapsed,
+      );
+      status.textContent = `CRITICAL ${forge.criticalCondition.toUpperCase()} · FAILURE IN ${remaining.toFixed(1)}s`;
+    } else {
+      status.textContent =
+        forge.status === "overheating"
+          ? `OVERHEATING · Cool below ${forge.overheatTemperature} °C`
+          : forge.status === "insufficient"
+            ? `INSUFFICIENT · Target ${forge.targetTemperature} °C`
+            : `READY · Target ${forge.targetTemperature} °C`;
+    }
   }
 
+  if (systemFault) {
+    temperaturePanel.dataset.alert = "critical";
+    temperatureWarning.hidden = false;
+    temperatureWarning.textContent =
+      "Forge temperature system fault. Restart this level.";
+    return;
+  }
+
+  const criticalForges = activeForges.filter(
+    (forge) => forge.criticalCondition !== null,
+  );
   const overheatedForges = activeForges.filter(
     (forge) => forge.status === "overheating",
   );
-  temperaturePanel.dataset.alert = overheatedForges.length > 0 ? "overheating" : "";
-  temperatureWarning.hidden = overheatedForges.length === 0;
-  temperatureWarning.textContent = overheatedForges.length
-    ? `Overheating: ${overheatedForges.map((forge) => forge.label).join(", ")}`
-    : "";
+  temperaturePanel.dataset.alert = criticalForges.length
+    ? "critical"
+    : overheatedForges.length
+      ? "overheating"
+      : "";
+  temperatureWarning.hidden =
+    criticalForges.length === 0 && overheatedForges.length === 0;
+  if (criticalForges.length > 0) {
+    temperatureWarning.textContent =
+      `CRITICAL · ${criticalForges
+        .map(
+          (forge) =>
+            `${forge.label} ${forge.criticalCondition === "low" ? "too cold" : "overheating"}`,
+        )
+        .join(", ")} · see hearth countdowns`;
+  } else {
+    temperatureWarning.textContent = overheatedForges.length
+      ? `Overheating: ${overheatedForges
+          .map((forge) => forge.label)
+          .join(", ")}`
+      : "";
+  }
 }
 
 function updatePressureIndicators() {
@@ -1453,7 +1790,8 @@ function updateSymmetryIndicators() {
   }
 }
 
-function updateObjectives() {
+function updateObjectives(deltaTime = 0) {
+  if (gameState.status !== "playing") return;
   for (const objective of gameState.objectives) {
     const forge = gameState.forges.find((item) => item.id === objective.id);
     if (!forge) {
@@ -1478,17 +1816,53 @@ function updateObjectives() {
     }
   }
 
+  if (gameState.currentLevel === 5) {
+    const allAxesAligned = gameState.symmetryAxes.every(isAxisAligned);
+    const allHearthsStable = getActiveForges().every(
+      (forge) => forge.status === "ready",
+    );
+    const synchronized = allAxesAligned && allHearthsStable;
+    if (gameState.objectiveStage === 1 && synchronized) {
+      gameState.objectiveStage = 2;
+      gameState.levelMechanics.finalSyncRemaining = 5;
+      gameState.interaction.message =
+        "Final sync started. Hold all three hearths in range for five seconds!";
+      gameState.timers.interactionMessage = 2.2;
+    } else if (gameState.objectiveStage === 2) {
+      if (!synchronized) {
+        gameState.objectiveStage = 1;
+        gameState.levelMechanics.finalSyncRemaining = 0;
+        gameState.interaction.message =
+          "Final sync broken. Realign the rose and stabilize every hearth.";
+        gameState.timers.interactionMessage = 2.2;
+      } else {
+        gameState.levelMechanics.finalSyncRemaining = Math.max(
+          0,
+          gameState.levelMechanics.finalSyncRemaining - deltaTime,
+        );
+        if (gameState.levelMechanics.finalSyncRemaining <= 0.001) {
+          gameState.levelMechanics.finalSyncRemaining = 0;
+          gameState.objectiveStage = 3;
+        }
+      }
+    }
+  }
+
   const allObjectivesComplete =
     gameState.objectives.length > 0 &&
     gameState.objectives.every((objective) => objective.completed);
   const stagesComplete =
-    gameState.currentLevel !== 4 || gameState.objectiveStage === 2;
+    (gameState.currentLevel !== 4 || gameState.objectiveStage === 2) &&
+    (gameState.currentLevel !== 5 || gameState.objectiveStage === 3);
   if (allObjectivesComplete && stagesComplete) {
     gameState.status = "won";
     gameState.interaction.active = null;
     keys.clear();
     player.velocityX = 0;
-    gameState.interaction.message = "Forge mastered! Press Enter for the next level.";
+    gameState.interaction.message =
+      gameState.currentLevel === 5
+        ? "Ultimate symmetry restored! Press R to replay Level 5."
+        : "Forge mastered! Press Enter for the next level.";
     gameState.timers.interactionMessage = 0;
   }
 }
@@ -1596,11 +1970,20 @@ function updateGameHud() {
       (objective) => objective.id === objectiveId,
     );
   }
-  levelStageObjective.hidden = gameState.currentLevel !== 4;
-  levelStageObjective.textContent =
-    gameState.objectiveStage === 1
-      ? "STAGE 1 · Align WEST and EAST gates"
-      : "STAGE 2 · Keep all three hearths in range";
+  levelStageObjective.hidden = gameState.currentLevel < 4;
+  if (gameState.currentLevel === 4) {
+    levelStageObjective.textContent =
+      gameState.objectiveStage === 1
+        ? "STAGE 1 · Align WEST and EAST gates"
+        : "STAGE 2 · Keep all three hearths in range";
+  } else if (gameState.currentLevel === 5) {
+    levelStageObjective.textContent =
+      gameState.objectiveStage === 1
+        ? "FINAL SYNC · Align all axes and stabilize all hearths"
+        : gameState.objectiveStage === 2
+          ? `FINAL SYNC · Hold for ${gameState.levelMechanics.finalSyncRemaining.toFixed(1)}s`
+          : "ULTIMATE SYMMETRY RESTORED";
+  }
 
   const activeTiles = gameState.floorTiles
     .filter(
@@ -1677,7 +2060,8 @@ function update(deltaTime) {
   updateBellows(deltaTime);
   updatePressureNetwork(deltaTime);
   updateForgeTemperatures(deltaTime);
-  updateObjectives();
+  if (gameState.status !== "playing") return;
+  updateObjectives(deltaTime);
   if (gameState.status !== "playing") return;
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
@@ -2197,6 +2581,25 @@ function drawGear(centerX, centerY, radius, color, rotation = 0) {
   context.fill();
 }
 
+function getForgeHeatRatio(hearth) {
+  if (
+    !Number.isFinite(hearth.temperature) ||
+    !Number.isFinite(hearth.minTemperature) ||
+    !Number.isFinite(hearth.maxTemperature) ||
+    hearth.maxTemperature <= hearth.minTemperature
+  ) {
+    return 0;
+  }
+  return Math.max(
+    0,
+    Math.min(
+      1,
+      (hearth.temperature - hearth.minTemperature) /
+        (hearth.maxTemperature - hearth.minTemperature),
+    ),
+  );
+}
+
 function drawForge() {
   const hearth = gameState.forges[0];
   const chimney = context.createLinearGradient(602, 0, 678, 0);
@@ -2245,14 +2648,7 @@ function drawForge() {
   context.lineWidth = 5;
   context.stroke();
 
-  const heatRatio = Math.min(
-    1,
-    Math.max(
-      0,
-      (hearth.temperature - hearth.minTemperature) /
-        (hearth.maxTemperature - hearth.minTemperature),
-    ),
-  );
+  const heatRatio = getForgeHeatRatio(hearth);
   const glowStrength = 0.2 + heatRatio * 0.75;
   const fireGlow = context.createRadialGradient(640, 608, 4, 640, 608, 52);
   fireGlow.addColorStop(0, `rgba(255, 227, 128, ${glowStrength})`);
@@ -2300,14 +2696,7 @@ function drawForge() {
 
 function drawSecondaryHearth() {
   const hearth = gameState.forges[1];
-  const heatRatio = Math.min(
-    1,
-    Math.max(
-      0,
-      (hearth.temperature - hearth.minTemperature) /
-        (hearth.maxTemperature - hearth.minTemperature),
-    ),
-  );
+  const heatRatio = getForgeHeatRatio(hearth);
   const glowStrength = 0.15 + heatRatio * 0.75;
 
   context.fillStyle = "#69464a";
@@ -2355,14 +2744,7 @@ function drawTertiaryHearth() {
   const hearth = gameState.forges.find((forge) => forge.id === "hearth-glass");
   if (!hearth) throw new Error("The glass hearth is not configured.");
 
-  const heatRatio = Math.min(
-    1,
-    Math.max(
-      0,
-      (hearth.temperature - hearth.minTemperature) /
-        (hearth.maxTemperature - hearth.minTemperature),
-    ),
-  );
+  const heatRatio = getForgeHeatRatio(hearth);
   const glowStrength = 0.18 + heatRatio * 0.72;
   context.fillStyle = "#44515a";
   context.fillRect(235, 478, 90, 52);
@@ -2734,26 +3116,59 @@ function drawStatusOverlay() {
 
   context.fillStyle = "rgba(10, 10, 22, 0.72)";
   context.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  if (gameState.status === "won" && gameState.currentLevel === 5) {
+    drawUltimateVictorySigil();
+  }
   context.textAlign = "center";
   context.fillStyle = "#f4c578";
   context.font = "700 48px system-ui, sans-serif";
   const title = gameState.status === "paused"
     ? "PAUSED"
     : gameState.status === "won"
-      ? "FORGE MASTERED"
+      ? gameState.currentLevel === 5
+        ? "SYMMETRY RESTORED"
+        : "FORGE MASTERED"
       : gameState.failureReason === "fall"
         ? "FLOOR COLLAPSED"
-        : "TIME'S UP";
+        : gameState.failureReason === "critical-temperature"
+          ? "HEARTH TEMPERATURE CRITICAL"
+          : gameState.failureReason === "temperature-system"
+            ? "FORGE SYSTEM FAILURE"
+            : "TIME'S UP";
   context.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
   context.fillStyle = "#f0eaf0";
   context.font = "600 20px system-ui, sans-serif";
   const hint = gameState.status === "paused"
     ? "Press P or Escape to resume"
     : gameState.status === "won"
-      ? "Press Enter for the next level"
+      ? gameState.currentLevel === 5
+        ? "All hearths synchronized · Press R to replay Level 5"
+        : "Press Enter for the next level · R to replay"
       : "Press R to retry";
   context.fillText(hint, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
   context.textAlign = "start";
+}
+
+function drawUltimateVictorySigil() {
+  const pulse = 0.58 + (Math.sin(gameState.timers.animation * 3) + 1) * 0.16;
+  context.save();
+  context.translate(GAME_WIDTH / 2, 250);
+  context.globalAlpha = pulse;
+  context.strokeStyle = "#f4c578";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(0, 0, 150 + pulse * 18, 0, Math.PI * 2);
+  for (let ray = 0; ray < 12; ray += 1) {
+    const angle = (ray * Math.PI) / 6;
+    context.moveTo(Math.cos(angle) * 105, Math.sin(angle) * 105);
+    context.lineTo(Math.cos(angle) * 215, Math.sin(angle) * 215);
+  }
+  context.stroke();
+  context.fillStyle = "#fff0a6";
+  context.beginPath();
+  context.arc(0, 0, 12 + pulse * 6, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
 }
 
 function gameLoop(timestamp) {
