@@ -141,15 +141,12 @@ function update(deltaTime) {
 
 function render() {
   context.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-  context.fillStyle = "#171a2b";
-  context.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-
-  context.fillStyle = "#292d48";
-  for (let x = 70; x < GAME_WIDTH; x += 170) {
-    context.beginPath();
-    context.arc(x, 100 + ((x * 7) % 150), 2, 0, Math.PI * 2);
-    context.fill();
-  }
+  drawBackground();
+  drawRoseWindow();
+  drawSidePatterns();
+  drawForge();
+  drawBellows(74, 490, 1);
+  drawBellows(GAME_WIDTH - 74, 490, -1);
 
   for (const platform of PLATFORMS) {
     drawPlatform(platform.x, platform.y, platform.width);
@@ -159,13 +156,392 @@ function render() {
   drawControls();
 }
 
+function drawBackground() {
+  const wall = context.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+  wall.addColorStop(0, "#17192c");
+  wall.addColorStop(0.65, "#25263a");
+  wall.addColorStop(1, "#382d35");
+  context.fillStyle = wall;
+  context.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  context.fillStyle = "rgba(10, 12, 24, 0.38)";
+  context.fillRect(0, 0, 34, GAME_HEIGHT);
+  context.fillRect(GAME_WIDTH - 34, 0, 34, GAME_HEIGHT);
+
+  context.strokeStyle = "rgba(238, 184, 111, 0.18)";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(40, 0);
+  context.lineTo(40, GROUND_Y);
+  context.moveTo(GAME_WIDTH - 40, 0);
+  context.lineTo(GAME_WIDTH - 40, GROUND_Y);
+  context.stroke();
+
+  for (let x = 70; x < GAME_WIDTH; x += 170) {
+    context.fillStyle = "#69617a";
+    context.beginPath();
+    context.arc(x, 100 + ((x * 7) % 150), 2, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+function drawRoseWindow() {
+  const centerX = GAME_WIDTH / 2;
+  const centerY = 250;
+  const outerRadius = 218;
+
+  context.fillStyle = "#100f1c";
+  context.beginPath();
+  context.arc(centerX, centerY, outerRadius + 10, 0, Math.PI * 2);
+  context.fill();
+
+  const glassColors = [
+    "#a43f53",
+    "#c0704d",
+    "#bd9a49",
+    "#397c78",
+    "#41669b",
+    "#765391",
+  ];
+  const segments = 12;
+  const startAngle = -Math.PI / 2;
+  for (let i = 0; i < segments; i += 1) {
+    const angle = startAngle + (i * Math.PI * 2) / segments;
+    drawGlassWedge(
+      centerX,
+      centerY,
+      64,
+      198,
+      angle + 0.018,
+      angle + (Math.PI * 2) / segments - 0.018,
+      glassColors[i % glassColors.length],
+    );
+  }
+
+  context.save();
+  context.translate(centerX, centerY);
+  for (let i = 0; i < 8; i += 1) {
+    context.save();
+    context.rotate((i * Math.PI) / 4);
+    context.fillStyle = i % 2 === 0 ? "#df9a5c" : "#6f9c9b";
+    context.strokeStyle = "#211a2d";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(0, -26);
+    context.bezierCurveTo(34, -56, 27, -112, 0, -151);
+    context.bezierCurveTo(-27, -112, -34, -56, 0, -26);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
+  context.restore();
+
+  context.strokeStyle = "#201a2a";
+  context.lineWidth = 11;
+  [64, 148, 198, outerRadius].forEach((radius) => {
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.stroke();
+  });
+  context.strokeStyle = "#e9b46b";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(centerX, centerY, outerRadius + 5, 0, Math.PI * 2);
+  context.stroke();
+
+  for (let i = 0; i < segments; i += 1) {
+    const angle = startAngle + (i * Math.PI * 2) / segments;
+    context.fillStyle = "#f4ce81";
+    context.beginPath();
+    context.arc(
+      centerX + Math.cos(angle) * 174,
+      centerY + Math.sin(angle) * 174,
+      4,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+  }
+
+  const heart = context.createRadialGradient(centerX, centerY, 3, centerX, centerY, 56);
+  heart.addColorStop(0, "#ffe09a");
+  heart.addColorStop(0.35, "#cb664e");
+  heart.addColorStop(1, "#572b49");
+  context.fillStyle = heart;
+  context.beginPath();
+  context.arc(centerX, centerY, 53, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#f4ce81";
+  context.lineWidth = 4;
+  context.stroke();
+
+  context.fillStyle = "#fff1bd";
+  context.beginPath();
+  context.arc(centerX, centerY, 13, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawGlassWedge(centerX, centerY, innerRadius, outerRadius, start, end, color) {
+  context.fillStyle = color;
+  context.strokeStyle = "#211a2d";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(
+    centerX + Math.cos(start) * innerRadius,
+    centerY + Math.sin(start) * innerRadius,
+  );
+  context.lineTo(
+    centerX + Math.cos(start) * outerRadius,
+    centerY + Math.sin(start) * outerRadius,
+  );
+  context.arc(centerX, centerY, outerRadius, start, end);
+  context.lineTo(
+    centerX + Math.cos(end) * innerRadius,
+    centerY + Math.sin(end) * innerRadius,
+  );
+  context.arc(centerX, centerY, innerRadius, end, start, true);
+  context.closePath();
+  context.fill();
+  context.stroke();
+}
+
+function drawSidePatterns() {
+  for (const [x, direction] of [[48, 1], [GAME_WIDTH - 48, -1]]) {
+    context.save();
+    context.translate(x, 134);
+    context.scale(direction, 1);
+
+    context.strokeStyle = "rgba(230, 177, 105, 0.5)";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(112, 0);
+    context.lineTo(112, 360);
+    context.lineTo(0, 360);
+    context.stroke();
+
+    for (let i = 0; i < 4; i += 1) {
+      const y = 28 + i * 91;
+      context.save();
+      context.translate(55, y);
+      context.rotate(Math.PI / 4);
+      context.fillStyle = i % 2 === 0 ? "#745044" : "#3e5b68";
+      context.strokeStyle = "#d49a5b";
+      context.lineWidth = 2;
+      context.fillRect(-18, -18, 36, 36);
+      context.strokeRect(-18, -18, 36, 36);
+      context.fillStyle = "#e8c27d";
+      context.fillRect(-6, -6, 12, 12);
+      context.restore();
+    }
+
+    context.restore();
+  }
+
+  drawGear(168, 412, 34, "#85604b");
+  drawGear(GAME_WIDTH - 168, 412, 34, "#85604b");
+}
+
+function drawGear(centerX, centerY, radius, color) {
+  context.fillStyle = color;
+  context.strokeStyle = "#1b1929";
+  context.lineWidth = 5;
+  context.beginPath();
+  for (let i = 0; i < 24; i += 1) {
+    const angle = (i * Math.PI * 2) / 24;
+    const toothRadius = i % 2 === 0 ? radius : radius * 0.8;
+    const x = centerX + Math.cos(angle) * toothRadius;
+    const y = centerY + Math.sin(angle) * toothRadius;
+    if (i === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  }
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#242236";
+  context.beginPath();
+  context.arc(centerX, centerY, radius * 0.48, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#e5ad68";
+  context.lineWidth = 3;
+  context.stroke();
+  context.fillStyle = "#e5ad68";
+  context.beginPath();
+  context.arc(centerX, centerY, radius * 0.13, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawForge() {
+  const chimney = context.createLinearGradient(602, 0, 678, 0);
+  chimney.addColorStop(0, "#493746");
+  chimney.addColorStop(0.5, "#a45c42");
+  chimney.addColorStop(1, "#493746");
+  context.fillStyle = chimney;
+  context.fillRect(602, 381, 76, 105);
+  context.fillStyle = "#d08c53";
+  context.fillRect(594, 378, 92, 12);
+  context.fillStyle = "#31263a";
+  context.fillRect(617, 397, 12, 44);
+  context.fillRect(651, 397, 12, 44);
+
+  context.fillStyle = "#5b3b3b";
+  context.beginPath();
+  context.moveTo(527, 522);
+  context.lineTo(555, 482);
+  context.lineTo(725, 482);
+  context.lineTo(753, 522);
+  context.lineTo(753, 650);
+  context.lineTo(527, 650);
+  context.closePath();
+  context.fill();
+
+  const stone = context.createLinearGradient(0, 485, 0, 650);
+  stone.addColorStop(0, "#9a6047");
+  stone.addColorStop(0.3, "#66424a");
+  stone.addColorStop(1, "#352c3c");
+  context.fillStyle = stone;
+  context.fillRect(550, 493, 180, 157);
+
+  context.strokeStyle = "#e6b16b";
+  context.lineWidth = 5;
+  context.strokeRect(550, 493, 180, 157);
+  context.fillStyle = "#c17a49";
+  context.fillRect(541, 482, 198, 16);
+  context.fillStyle = "#f4c578";
+  context.fillRect(541, 482, 198, 4);
+
+  context.fillStyle = "#271b2b";
+  context.beginPath();
+  context.roundRect(594, 522, 92, 128, [44, 44, 0, 0]);
+  context.fill();
+  context.strokeStyle = "#d49356";
+  context.lineWidth = 5;
+  context.stroke();
+
+  const fireGlow = context.createRadialGradient(640, 608, 4, 640, 608, 52);
+  fireGlow.addColorStop(0, "rgba(255, 227, 128, 0.95)");
+  fireGlow.addColorStop(0.4, "rgba(255, 119, 53, 0.8)");
+  fireGlow.addColorStop(1, "rgba(239, 71, 46, 0)");
+  context.fillStyle = fireGlow;
+  context.fillRect(585, 550, 110, 100);
+
+  const flameSway = Math.sin(animationTime * 5) * 5;
+  context.fillStyle = "#ffb342";
+  context.beginPath();
+  context.moveTo(611, 637);
+  context.quadraticCurveTo(600 + flameSway, 604, 622, 581);
+  context.quadraticCurveTo(620, 608, 640, 570);
+  context.quadraticCurveTo(663 - flameSway, 605, 658, 637);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#fff0a6";
+  context.beginPath();
+  context.moveTo(629, 637);
+  context.quadraticCurveTo(626, 610, 642, 594);
+  context.quadraticCurveTo(655, 619, 649, 637);
+  context.closePath();
+  context.fill();
+}
+
+function drawBellows(x, y, direction) {
+  context.save();
+  context.translate(x, y);
+  context.scale(direction, 1);
+
+  context.fillStyle = "#563d39";
+  context.fillRect(18, 30, 128, 10);
+  context.fillStyle = "#d49a5b";
+  context.fillRect(12, 40, 142, 6);
+  context.fillStyle = "#75513d";
+  context.fillRect(38, 22, 8, 24);
+  context.fillRect(124, 22, 8, 24);
+
+  context.fillStyle = "#9c5945";
+  context.strokeStyle = "#322638";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(45, -19);
+  context.lineTo(101, -32);
+  context.lineTo(123, -18);
+  context.lineTo(123, 16);
+  context.lineTo(101, 30);
+  context.lineTo(45, 17);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.strokeStyle = "#e0a461";
+  context.lineWidth = 4;
+  for (let rib = 0; rib < 4; rib += 1) {
+    const ribX = 57 + rib * 13;
+    context.beginPath();
+    context.moveTo(ribX, -22 + rib * 2);
+    context.lineTo(ribX, 20 - rib * 2);
+    context.stroke();
+  }
+
+  context.fillStyle = "#47313a";
+  context.fillRect(120, -5, 30, 10);
+  context.fillStyle = "#f08c50";
+  context.beginPath();
+  context.moveTo(149, -5);
+  context.quadraticCurveTo(168, 0, 149, 5);
+  context.fill();
+  context.restore();
+
+  drawGear(x + direction * 18, y, 34, "#a06c45");
+
+  context.save();
+  context.strokeStyle = "#d9a25e";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(x + direction * 18, y);
+  context.lineTo(x + direction * 80, y - 2);
+  context.stroke();
+  context.restore();
+}
+
 function drawPlatform(x, y, width) {
-  context.fillStyle = "#303652";
-  context.fillRect(x, y, width, GAME_HEIGHT - y);
-  context.fillStyle = "#76f2d3";
-  context.fillRect(x, y, width, 5);
-  context.fillStyle = "rgba(118, 242, 211, 0.12)";
+  const isFloor = y === GROUND_Y;
+  context.fillStyle = isFloor ? "#4b3b43" : "#342c3b";
+  context.fillRect(x, y + 5, width, isFloor ? GAME_HEIGHT - y - 5 : 28);
+  context.fillStyle = isFloor ? "#80604e" : "#76513e";
   context.fillRect(x, y + 5, width, 8);
+  context.fillStyle = "#d7a364";
+  context.fillRect(x, y, width, 5);
+  context.fillStyle = "#f1ca7e";
+  context.fillRect(x, y, width, 2);
+
+  context.strokeStyle = "rgba(25, 22, 34, 0.65)";
+  context.lineWidth = 2;
+  const tileWidth = isFloor ? 64 : 44;
+  for (let tileX = x + tileWidth; tileX < x + width; tileX += tileWidth) {
+    context.beginPath();
+    context.moveTo(tileX, y + 8);
+    context.lineTo(tileX, isFloor ? GAME_HEIGHT : y + 33);
+    context.stroke();
+  }
+
+  context.fillStyle = "#edc276";
+  for (let rivetX = x + 12; rivetX < x + width - 8; rivetX += 44) {
+    context.beginPath();
+    context.arc(rivetX, y + 18, 2, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  if (!isFloor) {
+    context.fillStyle = "#51404a";
+    for (let braceX = x + 22; braceX < x + width; braceX += 88) {
+      context.beginPath();
+      context.moveTo(braceX, y + 33);
+      context.lineTo(braceX + 12, y + 42);
+      context.lineTo(braceX + 24, y + 33);
+      context.closePath();
+      context.fill();
+    }
+  }
 }
 
 function drawPlayer() {
