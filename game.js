@@ -53,6 +53,24 @@ const BELLOWS_LAYOUT = [
     bounds: { x: 1010, y: 480, width: 240, height: 170 },
   },
 ];
+const PRESSURE_NODE_LAYOUT = [
+  { id: "node-west-bellows", label: "West", type: "bellows", bellowsId: "bellows-west", capacity: 100 },
+  { id: "node-center-bellows", label: "Center", type: "bellows", bellowsId: "bellows-center", capacity: 100 },
+  { id: "node-east-bellows", label: "East", type: "bellows", bellowsId: "bellows-east", capacity: 100 },
+  { id: "node-west-manifold", label: "West manifold", type: "manifold", capacity: 100 },
+  { id: "node-east-manifold", label: "East manifold", type: "manifold", capacity: 100 },
+  { id: "node-hearth-west", label: "Crown Hearth", type: "hearth", hearthId: "hearth-west", capacity: 100 },
+  { id: "node-hearth-east", label: "Ember Hearth", type: "hearth", hearthId: "hearth-east", capacity: 100 },
+];
+const PRESSURE_CONNECTION_LAYOUT = [
+  { id: "west-feed", from: "node-west-bellows", to: "node-west-manifold" },
+  { id: "center-west-feed", from: "node-center-bellows", to: "node-west-manifold" },
+  { id: "center-east-feed", from: "node-center-bellows", to: "node-east-manifold" },
+  { id: "east-feed", from: "node-east-bellows", to: "node-east-manifold" },
+  { id: "manifold-crossflow", from: "node-west-manifold", to: "node-east-manifold", bidirectional: true },
+  { id: "west-hearth-feed", from: "node-west-manifold", to: "node-hearth-west", bidirectional: true },
+  { id: "east-hearth-feed", from: "node-east-manifold", to: "node-hearth-east", bidirectional: true },
+];
 const INTERACTABLES = [
   {
     id: "hearth-west",
@@ -112,6 +130,7 @@ const gameState = {
       targetTemperature: 900,
       overheatTemperature: 1080,
       coolingRate: 6,
+      pressureNodeId: "node-hearth-west",
       status: "insufficient",
     },
     {
@@ -123,6 +142,7 @@ const gameState = {
       targetTemperature: 520,
       overheatTemperature: 700,
       coolingRate: 9,
+      pressureNodeId: "node-hearth-east",
       status: "insufficient",
     },
   ],
@@ -137,9 +157,13 @@ const gameState = {
     animationElapsed: 0,
   })),
   forgeNetwork: {
-    pressure: 0,
-    maxPressure: 100,
-    connectedBellowsIds: BELLOWS_LAYOUT.map((bellows) => bellows.id),
+    nodes: PRESSURE_NODE_LAYOUT.map((node) => ({ ...node, pressure: 0 })),
+    connections: PRESSURE_CONNECTION_LAYOUT.map((connection) => ({
+      ...connection,
+      flowRate: 60,
+      flowAmount: 0,
+      flowDirection: 1,
+    })),
     connectedForgeIds: ["hearth-west", "hearth-east"],
   },
   symmetryAxes: [
@@ -200,6 +224,29 @@ const forgeIndicators = gameState.forges.map((forge) => {
   }
   return { forge, card, value, meter, status };
 });
+const pressureNetworkPanel = document.getElementById("pressure-network-panel");
+if (!(pressureNetworkPanel instanceof HTMLElement)) {
+  throw new Error("Required pressure network diagram was not found.");
+}
+
+const pressureNodeIndicators = gameState.forgeNetwork.nodes.map((node) => {
+  const marker = document.getElementById(`pressure-${node.id}`);
+  const value = document.getElementById(`pressure-value-${node.id}`);
+  if (!(marker instanceof SVGElement) || !(value instanceof SVGElement)) {
+    throw new Error(`Pressure indicators for "${node.id}" were not found.`);
+  }
+  return { node, marker, value };
+});
+
+const pressureConnectionIndicators = gameState.forgeNetwork.connections.map(
+  (connection) => {
+    const edge = document.getElementById(`pressure-edge-${connection.id}`);
+    if (!(edge instanceof SVGElement)) {
+      throw new Error(`Pressure path "${connection.id}" was not found.`);
+    }
+    return { connection, edge };
+  },
+);
 
 let previousFrameTime = 0;
 
@@ -267,14 +314,19 @@ function startLevel(level) {
   gameState.player.grounded = true;
   gameState.player.health = gameState.player.maxHealth;
   for (const bellows of gameState.bellows) {
-    bellows.pressure = 0;
     bellows.isActive = false;
     bellows.cooldown = 0;
     bellows.compression = 0;
     bellows.animationPhase = "idle";
     bellows.animationElapsed = 0;
   }
-  gameState.forgeNetwork.pressure = 0;
+  for (const node of gameState.forgeNetwork.nodes) {
+    node.pressure = 0;
+  }
+  for (const connection of gameState.forgeNetwork.connections) {
+    connection.flowAmount = 0;
+    connection.flowDirection = 1;
+  }
   gameState.forges[0].temperature = 620;
   gameState.forges[0].targetTemperature = Math.min(
     gameState.forges[0].maxTemperature - 100,
@@ -338,7 +390,9 @@ function tendForge(forgeId) {
     return;
   }
 
-  const pressure = gameState.forgeNetwork.pressure;
+  const hearthNode = getPressureNode(forge.pressureNodeId);
+  if (!hearthNode) return;
+  const pressure = hearthNode.pressure;
   if (pressure < 20) {
     gameState.interaction.message = `The ${forge.label} needs more bellows pressure.`;
     gameState.timers.interactionMessage = 2.2;
@@ -350,7 +404,7 @@ function tendForge(forgeId) {
     forge.maxTemperature,
     forge.temperature + temperatureIncrease,
   );
-  consumeForgePressure(12);
+  consumeForgePressure(forge.pressureNodeId, 12);
   gameState.score += 10;
   gameState.feedback.forgePulse = 1;
   gameState.interaction.message = `${forge.label} surges to ${Math.round(forge.temperature)} C.`;
@@ -361,10 +415,14 @@ function tendForge(forgeId) {
 
 function activateBellows(bellowsId) {
   const bellows = gameState.bellows.find((item) => item.id === bellowsId);
+  const sourceNode = bellows ? getBellowsPressureNode(bellows) : null;
   if (
     gameState.status !== "playing" ||
     !bellows ||
-    !gameState.forgeNetwork.connectedBellowsIds.includes(bellowsId) ||
+    !sourceNode ||
+    !gameState.forgeNetwork.connections.some(
+      (connection) => connection.from === sourceNode.id,
+    ) ||
     !INTERACTABLES.some(
       (item) =>
         item.id === bellowsId &&
@@ -381,11 +439,8 @@ function activateBellows(bellowsId) {
     return;
   }
 
-  if (
-    bellows.pressure >= bellows.maxPressure ||
-    gameState.forgeNetwork.pressure >= gameState.forgeNetwork.maxPressure
-  ) {
-    gameState.interaction.message = "The forge network is fully pressurized.";
+  if (sourceNode.pressure >= sourceNode.capacity) {
+    gameState.interaction.message = `${bellows.label} is fully pressurized.`;
     gameState.timers.interactionMessage = 1.8;
     return;
   }
@@ -407,13 +462,17 @@ function updateBellows(deltaTime) {
     if (bellows.animationPhase === "compress") {
       bellows.compression = Math.min(1, bellows.animationElapsed / 0.16);
       if (bellows.animationElapsed >= 0.16) {
-        const availableCapacity = Math.min(
-          gameState.forgeNetwork.maxPressure - gameState.forgeNetwork.pressure,
-          bellows.maxPressure - bellows.pressure,
-        );
+        const sourceNode = getBellowsPressureNode(bellows);
+        const availableCapacity = sourceNode
+          ? sourceNode.capacity - sourceNode.pressure
+          : 0;
         const generatedPressure = Math.max(0, Math.min(30, availableCapacity));
-        bellows.pressure += generatedPressure;
-        gameState.forgeNetwork.pressure += generatedPressure;
+        if (sourceNode) {
+          sourceNode.pressure = clampPressure(
+            sourceNode.pressure + generatedPressure,
+            sourceNode.capacity,
+          );
+        }
         if (generatedPressure > 0) {
           gameState.score += Math.floor(generatedPressure / 10);
           gameState.interaction.message =
@@ -435,18 +494,79 @@ function updateBellows(deltaTime) {
   }
 }
 
-function consumeForgePressure(amount) {
-  let remainingPressure = Math.min(amount, gameState.forgeNetwork.pressure);
-  for (const bellows of gameState.bellows) {
-    const consumed = Math.min(remainingPressure, bellows.pressure);
-    bellows.pressure -= consumed;
-    remainingPressure -= consumed;
-    if (remainingPressure === 0) break;
+function getPressureNode(nodeId) {
+  return gameState.forgeNetwork.nodes.find((node) => node.id === nodeId) ?? null;
+}
+
+function getBellowsPressureNode(bellows) {
+  return gameState.forgeNetwork.nodes.find(
+    (node) => node.type === "bellows" && node.bellowsId === bellows.id,
+  ) ?? null;
+}
+
+function getHearthPressure(forge) {
+  return getPressureNode(forge.pressureNodeId)?.pressure ?? 0;
+}
+
+function clampPressure(value, capacity) {
+  const safeCapacity = Number.isFinite(capacity) ? Math.max(0, capacity) : 0;
+  return Number.isFinite(value)
+    ? Math.max(0, Math.min(safeCapacity, value))
+    : 0;
+}
+
+function consumeForgePressure(nodeId, amount) {
+  const node = getPressureNode(nodeId);
+  if (!node || !Number.isFinite(amount) || amount <= 0) return;
+  node.pressure = clampPressure(node.pressure - amount, node.capacity);
+}
+
+function updatePressureNetwork(deltaTime) {
+  const elapsed = Number.isFinite(deltaTime) ? Math.max(0, deltaTime) : 0;
+
+  for (const connection of gameState.forgeNetwork.connections) {
+    connection.flowAmount = 0;
+    connection.flowDirection = 1;
+    const from = getPressureNode(connection.from);
+    const to = getPressureNode(connection.to);
+    if (!from || !to || from === to || elapsed === 0) continue;
+
+    let source = from;
+    let destination = to;
+    let pressureDifference = from.pressure - to.pressure;
+    if (connection.bidirectional) {
+      if (Math.abs(pressureDifference) < 0.01) continue;
+      if (pressureDifference < 0) {
+        source = to;
+        destination = from;
+        pressureDifference = -pressureDifference;
+        connection.flowDirection = -1;
+      }
+    } else if (pressureDifference <= 0) {
+      continue;
+    }
+
+    const pressureToBalance = connection.bidirectional
+      ? pressureDifference / 2
+      : source.pressure;
+    const transferable = Math.min(
+      source.pressure,
+      Math.max(0, destination.capacity - destination.pressure),
+      pressureToBalance,
+      connection.flowRate * elapsed,
+    );
+    if (!(transferable > 0) || !Number.isFinite(transferable)) continue;
+
+    source.pressure = clampPressure(
+      source.pressure - transferable,
+      source.capacity,
+    );
+    destination.pressure = clampPressure(
+      destination.pressure + transferable,
+      destination.capacity,
+    );
+    connection.flowAmount = transferable;
   }
-  gameState.forgeNetwork.pressure = Math.max(
-    0,
-    gameState.forgeNetwork.pressure - amount,
-  );
 }
 
 function updateForgeTemperatures(deltaTime) {
@@ -493,6 +613,38 @@ function updateTemperatureIndicators() {
     : "";
 }
 
+function updatePressureIndicators() {
+  for (const indicator of pressureNodeIndicators) {
+    const { node, marker, value } = indicator;
+    const ratio = node.capacity > 0 ? node.pressure / node.capacity : 0;
+    const level = ratio >= 0.75 ? "high" : ratio > 0 ? "active" : "empty";
+    marker.dataset.pressureState = level;
+    value.textContent = `${Math.round(node.pressure)}%`;
+    value.setAttribute(
+      "aria-label",
+      `${node.label}: ${Math.round(node.pressure)} percent pressure`,
+    );
+  }
+
+  for (const indicator of pressureConnectionIndicators) {
+    const { connection, edge } = indicator;
+    const flowing = connection.flowAmount > 0.01;
+    edge.classList.toggle("is-flowing", flowing);
+    edge.dataset.flowDirection = String(connection.flowDirection);
+  }
+
+  const hearthPressures = gameState.forges
+    .map(
+      (forge) =>
+        `${forge.label} ${Math.round(getHearthPressure(forge))}%`,
+    )
+    .join(", ");
+  pressureNetworkPanel.setAttribute(
+    "aria-label",
+    `Pressure network. ${hearthPressures}.`,
+  );
+}
+
 function updateObjectives() {
   for (const objective of gameState.objectives) {
     const forge = gameState.forges.find((item) => item.id === objective.id);
@@ -529,6 +681,7 @@ function update(deltaTime) {
     return;
   }
   updateBellows(deltaTime);
+  updatePressureNetwork(deltaTime);
   updateForgeTemperatures(deltaTime);
   updateObjectives();
 
