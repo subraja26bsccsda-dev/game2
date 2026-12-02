@@ -67,6 +67,155 @@
         </section>
         <p id="temperature-warning" class="temperature-warning" role="status" hidden></p>
       </aside>
+      <aside
+        id="pressure-network-panel"
+        class="pressure-network-panel"
+        aria-label="Forge pressure network"
+      >
+        <h2>Pressure flow</h2>
+        <svg
+          class="pressure-network-diagram"
+          viewBox="0 0 320 128"
+          role="img"
+          aria-label="Three bellows feed two interconnected manifolds and hearths"
+        >
+          <line
+            id="pressure-edge-west-feed"
+            class="network-edge"
+            x1="33"
+            y1="18"
+            x2="137"
+            y2="18"
+          ></line>
+          <line
+            id="pressure-edge-center-west-feed"
+            class="network-edge"
+            x1="33"
+            y1="58"
+            x2="137"
+            y2="18"
+          ></line>
+          <line
+            id="pressure-edge-center-east-feed"
+            class="network-edge"
+            x1="33"
+            y1="58"
+            x2="137"
+            y2="98"
+          ></line>
+          <line
+            id="pressure-edge-east-feed"
+            class="network-edge"
+            x1="33"
+            y1="98"
+            x2="137"
+            y2="98"
+          ></line>
+          <line
+            id="pressure-edge-manifold-crossflow"
+            class="network-edge"
+            x1="150"
+            y1="31"
+            x2="150"
+            y2="85"
+          ></line>
+          <line
+            id="pressure-edge-west-hearth-feed"
+            class="network-edge"
+            x1="163"
+            y1="18"
+            x2="277"
+            y2="18"
+          ></line>
+          <line
+            id="pressure-edge-east-hearth-feed"
+            class="network-edge"
+            x1="163"
+            y1="98"
+            x2="277"
+            y2="98"
+          ></line>
+
+          <g class="network-node">
+            <circle
+              id="pressure-node-west-bellows"
+              cx="20"
+              cy="18"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="20" y="21">W</text>
+            <text id="pressure-value-node-west-bellows" class="network-node-pressure" x="20" y="38">0%</text>
+          </g>
+          <g class="network-node">
+            <circle
+              id="pressure-node-center-bellows"
+              cx="20"
+              cy="58"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="20" y="61">C</text>
+            <text id="pressure-value-node-center-bellows" class="network-node-pressure" x="20" y="78">0%</text>
+          </g>
+          <g class="network-node">
+            <circle
+              id="pressure-node-east-bellows"
+              cx="20"
+              cy="98"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="20" y="101">E</text>
+            <text id="pressure-value-node-east-bellows" class="network-node-pressure" x="20" y="118">0%</text>
+          </g>
+          <g class="network-node">
+            <circle
+              id="pressure-node-west-manifold"
+              cx="150"
+              cy="18"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="150" y="21">M1</text>
+            <text id="pressure-value-node-west-manifold" class="network-node-pressure" x="150" y="38">0%</text>
+          </g>
+          <g class="network-node">
+            <circle
+              id="pressure-node-east-manifold"
+              cx="150"
+              cy="98"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="150" y="101">M2</text>
+            <text id="pressure-value-node-east-manifold" class="network-node-pressure" x="150" y="118">0%</text>
+          </g>
+          <g class="network-node">
+            <circle
+              id="pressure-node-hearth-west"
+              cx="290"
+              cy="18"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="290" y="21">H1</text>
+            <text id="pressure-value-node-hearth-west" class="network-node-pressure" x="290" y="38">0%</text>
+          </g>
+          <g class="network-node">
+            <circle
+              id="pressure-node-hearth-east"
+              cx="290"
+              cy="98"
+              r="12"
+              data-pressure-state="empty"
+            ></circle>
+            <text class="network-node-name" x="290" y="101">H2</text>
+            <text id="pressure-value-node-hearth-east" class="network-node-pressure" x="290" y="118">0%</text>
+          </g>
+        </svg>
+        <p class="network-legend">W / C / E bellows · M manifolds · H hearths</p>
+      </aside>
     </main>
   </body>
 </html>

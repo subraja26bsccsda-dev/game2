@@ -132,6 +132,102 @@ body {
   font-weight: 700;
 }
 
+.pressure-network-panel {
+  position: absolute;
+  z-index: 1;
+  top: 23.5%;
+  left: 1.25%;
+  width: 29%;
+  padding: 0.8%;
+  border: 1px solid rgba(118, 217, 189, 0.45);
+  border-radius: 0.75rem;
+  background: rgba(15, 15, 29, 0.88);
+  color: #e4e3ef;
+  font: 600 clamp(0.55rem, 0.9vw, 0.85rem) / 1.25 system-ui, sans-serif;
+}
+
+.pressure-network-panel h2 {
+  margin: 0;
+  color: #9ce5d2;
+  font-size: 1.05em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pressure-network-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.network-edge {
+  stroke: #765d4d;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.network-edge.is-flowing {
+  stroke: #83f0d1;
+  stroke-dasharray: 6 5;
+  animation: pressure-flow 0.45s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(131, 240, 209, 0.9));
+}
+
+.network-edge[data-flow-direction="-1"] {
+  animation-direction: reverse;
+}
+
+.network-node circle {
+  fill: #302d40;
+  stroke: #9a795d;
+  stroke-width: 2;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+
+.network-node circle[data-pressure-state="active"] {
+  fill: #236d69;
+  stroke: #8be5cd;
+}
+
+.network-node circle[data-pressure-state="high"] {
+  fill: #9a543f;
+  stroke: #ffd17a;
+  filter: drop-shadow(0 0 4px rgba(255, 164, 83, 0.8));
+}
+
+.network-node-name,
+.network-node-pressure {
+  fill: #fff0d2;
+  text-anchor: middle;
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.network-node-name {
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.network-node-pressure {
+  fill: #c3d9d3;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.network-legend {
+  margin: -0.5em 0 0;
+  color: #c5c8dd;
+  font-size: 0.78em;
+}
+
+@keyframes pressure-flow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
 @keyframes hearth-overheat {
   from {
     box-shadow: inset 0 0 0 rgba(255, 80, 65, 0);

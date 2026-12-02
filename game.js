@@ -54,22 +54,75 @@ const BELLOWS_LAYOUT = [
   },
 ];
 const PRESSURE_NODE_LAYOUT = [
-  { id: "node-west-bellows", label: "West", type: "bellows", bellowsId: "bellows-west", capacity: 100 },
-  { id: "node-center-bellows", label: "Center", type: "bellows", bellowsId: "bellows-center", capacity: 100 },
-  { id: "node-east-bellows", label: "East", type: "bellows", bellowsId: "bellows-east", capacity: 100 },
+  {
+    id: "node-west-bellows",
+    label: "West",
+    type: "bellows",
+    bellowsId: "bellows-west",
+    capacity: 100,
+  },
+  {
+    id: "node-center-bellows",
+    label: "Center",
+    type: "bellows",
+    bellowsId: "bellows-center",
+    capacity: 100,
+  },
+  {
+    id: "node-east-bellows",
+    label: "East",
+    type: "bellows",
+    bellowsId: "bellows-east",
+    capacity: 100,
+  },
   { id: "node-west-manifold", label: "West manifold", type: "manifold", capacity: 100 },
   { id: "node-east-manifold", label: "East manifold", type: "manifold", capacity: 100 },
-  { id: "node-hearth-west", label: "Crown Hearth", type: "hearth", hearthId: "hearth-west", capacity: 100 },
-  { id: "node-hearth-east", label: "Ember Hearth", type: "hearth", hearthId: "hearth-east", capacity: 100 },
+  {
+    id: "node-hearth-west",
+    label: "Crown Hearth",
+    type: "hearth",
+    hearthId: "hearth-west",
+    capacity: 100,
+  },
+  {
+    id: "node-hearth-east",
+    label: "Ember Hearth",
+    type: "hearth",
+    hearthId: "hearth-east",
+    capacity: 100,
+  },
 ];
 const PRESSURE_CONNECTION_LAYOUT = [
   { id: "west-feed", from: "node-west-bellows", to: "node-west-manifold" },
-  { id: "center-west-feed", from: "node-center-bellows", to: "node-west-manifold" },
-  { id: "center-east-feed", from: "node-center-bellows", to: "node-east-manifold" },
+  {
+    id: "center-west-feed",
+    from: "node-center-bellows",
+    to: "node-west-manifold",
+  },
+  {
+    id: "center-east-feed",
+    from: "node-center-bellows",
+    to: "node-east-manifold",
+  },
   { id: "east-feed", from: "node-east-bellows", to: "node-east-manifold" },
-  { id: "manifold-crossflow", from: "node-west-manifold", to: "node-east-manifold", bidirectional: true },
-  { id: "west-hearth-feed", from: "node-west-manifold", to: "node-hearth-west", bidirectional: true },
-  { id: "east-hearth-feed", from: "node-east-manifold", to: "node-hearth-east", bidirectional: true },
+  {
+    id: "manifold-crossflow",
+    from: "node-west-manifold",
+    to: "node-east-manifold",
+    bidirectional: true,
+  },
+  {
+    id: "west-hearth-feed",
+    from: "node-west-manifold",
+    to: "node-hearth-west",
+    bidirectional: true,
+  },
+  {
+    id: "east-hearth-feed",
+    from: "node-east-manifold",
+    to: "node-hearth-east",
+    bidirectional: true,
+  },
 ];
 const INTERACTABLES = [
   {
@@ -148,8 +201,6 @@ const gameState = {
   ],
   bellows: BELLOWS_LAYOUT.map((bellows) => ({
     ...bellows,
-    pressure: 0,
-    maxPressure: 100,
     isActive: false,
     cooldown: 0,
     compression: 0,
@@ -523,6 +574,9 @@ function consumeForgePressure(nodeId, amount) {
 
 function updatePressureNetwork(deltaTime) {
   const elapsed = Number.isFinite(deltaTime) ? Math.max(0, deltaTime) : 0;
+  for (const node of gameState.forgeNetwork.nodes) {
+    node.pressure = clampPressure(node.pressure, node.capacity);
+  }
 
   for (const connection of gameState.forgeNetwork.connections) {
     connection.flowAmount = 0;
@@ -860,6 +914,7 @@ function render() {
   drawStatusHud();
   drawStatusOverlay();
   updateTemperatureIndicators();
+  updatePressureIndicators();
 }
 
 function drawBackground() {
@@ -1252,7 +1307,8 @@ function drawHearthWarning(hearth, bounds) {
 }
 
 function drawBellows(bellows) {
-  const { x, y, direction, compression, pressure, isActive } = bellows;
+  const { x, y, direction, compression, isActive } = bellows;
+  const pressure = getBellowsPressureNode(bellows)?.pressure ?? 0;
   const leftEdge = 45 + compression * 11;
   const rightEdge = 123 - compression * 11;
 
@@ -1488,7 +1544,7 @@ function drawStatusHud() {
   );
 
   context.fillText(
-    `NETWORK PRESSURE ${gameState.forgeNetwork.pressure}%`,
+    `CROWN ${Math.round(getHearthPressure(gameState.forges[0]))}%  EMBER ${Math.round(getHearthPressure(gameState.forges[1]))}%`,
     942,
     89,
   );
@@ -1498,7 +1554,8 @@ function drawStatusHud() {
       .map((bellows) => {
         const label = bellows.id.replace("bellows-", "").toUpperCase();
         const state = bellows.isActive ? "*" : "";
-        return `${label} ${bellows.pressure}%${state}`;
+        const pressure = Math.round(getBellowsPressureNode(bellows)?.pressure ?? 0);
+        return `${label} ${pressure}%${state}`;
       })
       .join("   "),
     942,
