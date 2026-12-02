@@ -28,6 +28,7 @@ body {
   max-height: 100vh;
   place-items: center;
   aspect-ratio: 16 / 9;
+  overflow: hidden;
 }
 
 #game-canvas {
@@ -40,6 +41,235 @@ body {
 #game-canvas:focus-visible {
   outline: 2px solid #9ce5d2;
   outline-offset: -2px;
+}
+
+.game-shell:not([data-screen="game"]) > #tutorial-panel,
+.game-shell:not([data-screen="game"]) > #game-hud,
+.game-shell:not([data-screen="game"]) > #temperature-panel,
+.game-shell:not([data-screen="game"]) > #pressure-network-panel {
+  visibility: hidden;
+}
+
+.menu-screen {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  background: rgba(8, 10, 20, 0.78);
+  backdrop-filter: blur(3px);
+}
+
+.menu-screen-title {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(80, 68, 105, 0.38), transparent 58%),
+    rgba(8, 10, 20, 0.72);
+}
+
+.menu-card {
+  width: min(100%, 34rem);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(1.25rem, 4vw, 2.4rem);
+  border: 1px solid rgba(244, 197, 120, 0.65);
+  border-radius: 1rem;
+  background: linear-gradient(155deg, rgba(33, 31, 51, 0.97), rgba(15, 15, 29, 0.98));
+  box-shadow: 0 1.5rem 5rem rgba(0, 0, 0, 0.5), 0 0 2rem rgba(124, 92, 130, 0.18);
+  color: #e4e3ef;
+  font: 500 clamp(0.85rem, 1.15vw, 1rem) / 1.5 system-ui, sans-serif;
+}
+
+.menu-card h1,
+.menu-card h2 {
+  margin: 0;
+  color: #fff0d2;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.menu-card h1 span {
+  display: block;
+  color: #f4c578;
+}
+
+.menu-card h2 {
+  margin-bottom: 0.8rem;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.menu-eyebrow {
+  margin: 0 0 0.6rem;
+  color: #9ce5d2;
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.menu-description {
+  margin: 0.85rem 0 1.2rem;
+  color: #c5c8dd;
+}
+
+.menu-actions {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.2rem;
+}
+
+.menu-button {
+  display: inline-flex;
+  min-height: 2.8rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid rgba(156, 229, 210, 0.4);
+  border-radius: 0.55rem;
+  background: rgba(57, 55, 75, 0.85);
+  color: #f0eaf0;
+  font: 700 0.95em / 1.25 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+.menu-button:hover {
+  transform: translateY(-1px);
+  border-color: #9ce5d2;
+  background: rgba(63, 91, 91, 0.9);
+}
+
+.menu-button:focus-visible,
+.setting-row input:focus-visible,
+.setting-check input:focus-visible {
+  outline: 2px solid #ffe4bd;
+  outline-offset: 3px;
+}
+
+.menu-button-primary {
+  border-color: #f4c578;
+  background: linear-gradient(135deg, #9d6943, #76513e);
+  color: #fff6e5;
+}
+
+.menu-button-primary:hover {
+  border-color: #ffe4bd;
+  background: linear-gradient(135deg, #b37b4c, #8b5a40);
+}
+
+.menu-button-secondary {
+  width: 100%;
+  margin-top: 0.8rem;
+  background: transparent;
+}
+
+.menu-card-compact {
+  width: min(100%, 29rem);
+  text-align: center;
+}
+
+.menu-footnote {
+  margin: 1.1rem 0 0;
+  color: #a8aabd;
+  font-size: 0.75em;
+  text-align: center;
+}
+
+.level-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.level-button {
+  min-height: 5.4rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  padding: 0.7rem;
+  text-align: left;
+}
+
+.level-button span {
+  color: #f4c578;
+  font-size: 0.72em;
+  letter-spacing: 0.12em;
+}
+
+.level-button strong {
+  font-size: 0.85em;
+}
+
+.level-button small {
+  color: #c5c8dd;
+  font-size: 0.7em;
+  font-weight: 500;
+}
+
+.instruction-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 1.2rem;
+  padding-left: 1.2rem;
+  color: #d7d7e3;
+}
+
+.instruction-list strong {
+  color: #f4c578;
+}
+
+.setting-row,
+.setting-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 0;
+  color: #f0eaf0;
+  font-weight: 650;
+}
+
+.audio-slider-row {
+  display: flex;
+  min-width: 55%;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.audio-slider-row input {
+  width: 100%;
+  accent-color: #9ce5d2;
+}
+
+.audio-slider-row output {
+  min-width: 2.5em;
+  color: #f4c578;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.setting-check {
+  justify-content: flex-start;
+}
+
+.setting-check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: #9ce5d2;
+}
+
+.audio-status {
+  min-height: 1.5em;
+  margin: 0 0 1rem;
+  color: #9ce5d2;
+  font-size: 0.8em;
 }
 
 .tutorial-panel {
@@ -566,5 +796,78 @@ body {
   .temperature-card[data-critical-state="high"],
   .network-edge.is-flowing {
     animation: none;
+  }
+
+  .menu-button {
+    transition: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .level-select-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .level-button {
+    min-height: 4.2rem;
+  }
+
+  .setting-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .audio-slider-row {
+    width: 100%;
+  }
+}
+
+@media (max-height: 600px) {
+  .menu-screen {
+    padding: 0.6rem;
+  }
+
+  .menu-card {
+    padding: 0.8rem 1.2rem;
+  }
+
+  .menu-card h1 {
+    font-size: clamp(1.35rem, 5vh, 1.8rem);
+  }
+
+  .menu-card h2 {
+    margin-bottom: 0.5rem;
+    font-size: clamp(1.3rem, 4vh, 1.65rem);
+  }
+
+  .menu-description {
+    margin: 0.45rem 0 0.65rem;
+  }
+
+  .menu-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin-top: 0.65rem;
+  }
+
+  .menu-button {
+    min-height: 2.25rem;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.85em;
+  }
+
+  .menu-footnote {
+    margin-top: 0.55rem;
+    font-size: 0.65em;
+  }
+
+  .level-select-grid {
+    gap: 0.35rem;
+  }
+
+  .level-button {
+    min-height: 3.8rem;
+    padding: 0.45rem;
   }
 }

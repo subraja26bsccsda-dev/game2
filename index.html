@@ -423,6 +423,184 @@
         </svg>
         <p id="network-legend" class="network-legend">W bellows · M manifolds · H hearths</p>
       </aside>
+      <section
+        id="main-menu"
+        class="menu-screen menu-screen-title"
+        data-menu-screen="main-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="main-menu-title"
+      >
+        <div class="menu-card">
+          <p class="menu-eyebrow">A stained-glass forge adventure</p>
+          <h1 id="main-menu-title">Symmetry-Shard <span>Bellows</span></h1>
+          <p class="menu-description">
+            Align the rose, route the pressure, and keep every hearth alive.
+          </p>
+          <div class="menu-actions">
+            <button class="menu-button menu-button-primary" type="button" data-action="play">
+              Begin journey
+            </button>
+            <button class="menu-button" type="button" data-action="open-levels">
+              Choose a level
+            </button>
+            <button class="menu-button" type="button" data-action="open-instructions">
+              Instructions
+            </button>
+            <button class="menu-button" type="button" data-action="open-settings">
+              Settings
+            </button>
+          </div>
+          <p class="menu-footnote">Move A/D · Jump W or Space · Interact E · Pause P</p>
+        </div>
+      </section>
+      <section
+        id="level-select-menu"
+        class="menu-screen"
+        data-menu-screen="level-select"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="level-select-title"
+        hidden
+      >
+        <div class="menu-card">
+          <p class="menu-eyebrow">Choose your trial</p>
+          <h2 id="level-select-title">Select a level</h2>
+          <div class="level-select-grid">
+            <button class="menu-button level-button" type="button" data-action="start-level" data-level="1">
+              <span>01</span><strong>The Awakening Forge</strong><small>Learn the bellows</small>
+            </button>
+            <button class="menu-button level-button" type="button" data-action="start-level" data-level="2">
+              <span>02</span><strong>Misaligned Axes</strong><small>Mind the collapsing floor</small>
+            </button>
+            <button class="menu-button level-button" type="button" data-action="start-level" data-level="3">
+              <span>03</span><strong>Fractured Symmetry</strong><small>Balance three hearths</small>
+            </button>
+            <button class="menu-button level-button" type="button" data-action="start-level" data-level="4">
+              <span>04</span><strong>Chaos of the Shattered Forge</strong><small>Race the shifting pathways</small>
+            </button>
+            <button class="menu-button level-button" type="button" data-action="start-level" data-level="5">
+              <span>05</span><strong>The Final Symmetry Collapse</strong><small>Attempt the ultimate sync</small>
+            </button>
+          </div>
+          <button class="menu-button menu-button-secondary" type="button" data-action="main-menu">
+            Back
+          </button>
+        </div>
+      </section>
+      <section
+        id="instructions-menu"
+        class="menu-screen"
+        data-menu-screen="instructions"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="instructions-title"
+        hidden
+      >
+        <div class="menu-card">
+          <p class="menu-eyebrow">Forge field guide</p>
+          <h2 id="instructions-title">How to play</h2>
+          <ul class="instruction-list">
+            <li><strong>Move:</strong> A/D or the arrow keys. Jump with W, Up, or Space.</li>
+            <li><strong>Interact:</strong> Stand by a bellows or hearth and press E.</li>
+            <li><strong>Route pressure:</strong> Select an axis with 1–4, then rotate with Q/T.</li>
+            <li><strong>Stay safe:</strong> Unstable tiles collapse two seconds after you land on them.</li>
+            <li><strong>Win:</strong> Keep every active hearth in its target range before time runs out.</li>
+            <li><strong>Pause:</strong> Press P or Escape. Use the pause menu to resume, restart, or leave.</li>
+          </ul>
+          <button class="menu-button menu-button-primary" type="button" data-action="main-menu">
+            Back to main menu
+          </button>
+        </div>
+      </section>
+      <section
+        id="settings-menu"
+        class="menu-screen"
+        data-menu-screen="settings"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        hidden
+      >
+        <div class="menu-card">
+          <p class="menu-eyebrow">Tune the forge</p>
+          <h2 id="settings-title">Settings</h2>
+          <label class="setting-row" for="audio-volume">
+            <span>Master volume</span>
+            <span class="audio-slider-row">
+              <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.35">
+              <output id="audio-volume-value" for="audio-volume">35%</output>
+            </span>
+          </label>
+          <label class="setting-check" for="audio-muted">
+            <input id="audio-muted" type="checkbox">
+            <span>Mute music and sound effects</span>
+          </label>
+          <p id="audio-status" class="audio-status" role="status" aria-live="polite">
+            Audio starts when you begin a level.
+          </p>
+          <button class="menu-button menu-button-primary" type="button" data-action="main-menu">
+            Back to main menu
+          </button>
+        </div>
+      </section>
+      <section
+        id="pause-menu"
+        class="menu-screen"
+        data-menu-screen="pause"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pause-title"
+        hidden
+      >
+        <div class="menu-card menu-card-compact">
+          <p class="menu-eyebrow">The forge is standing by</p>
+          <h2 id="pause-title">Paused</h2>
+          <div class="menu-actions">
+            <button class="menu-button menu-button-primary" type="button" data-action="resume">
+              Resume
+            </button>
+            <button class="menu-button" type="button" data-action="restart">
+              Restart level
+            </button>
+            <button class="menu-button" type="button" data-action="main-menu">
+              Return to main menu
+            </button>
+          </div>
+        </div>
+      </section>
+      <section
+        id="results-menu"
+        class="menu-screen"
+        data-menu-screen="results"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="results-title"
+        hidden
+      >
+        <div class="menu-card menu-card-compact">
+          <p class="menu-eyebrow">The forge answers</p>
+          <h2 id="results-title">Level complete</h2>
+          <p id="results-copy" class="menu-description"></p>
+          <div class="menu-actions">
+            <button
+              id="next-level-button"
+              class="menu-button menu-button-primary"
+              type="button"
+              data-action="next-level"
+              hidden
+            >
+              Next level
+            </button>
+            <button class="menu-button" type="button" data-action="restart">
+              Replay level
+            </button>
+            <button class="menu-button" type="button" data-action="main-menu">
+              Return to main menu
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>

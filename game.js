@@ -553,7 +553,7 @@ canvas.height = GAME_HEIGHT;
 
 const keys = new Set();
 const gameState = {
-  status: "playing",
+  status: "menu",
   failureReason: null,
   currentLevel: 1,
   score: 0,
@@ -692,6 +692,7 @@ const gameState = {
   feedback: { forgePulse: 0 },
 };
 const player = gameState.player;
+const gameShell = document.querySelector(".game-shell");
 const gameHud = document.getElementById("game-hud");
 const hudLevel = document.getElementById("hud-level");
 const hudScore = document.getElementById("hud-score");
@@ -708,6 +709,7 @@ const tutorialCopy = document.getElementById("tutorial-copy");
 const tutorialFeedback = document.getElementById("tutorial-feedback");
 const tutorialProgress = document.getElementById("tutorial-progress");
 if (
+  !(gameShell instanceof HTMLElement) ||
   !(gameHud instanceof HTMLElement) ||
   !(hudLevel instanceof HTMLOutputElement) ||
   !(hudScore instanceof HTMLOutputElement) ||
@@ -721,6 +723,53 @@ if (
 ) {
   throw new Error("Required game HUD elements were not found.");
 }
+const menuPanelIds = [
+  "main-menu",
+  "level-select-menu",
+  "instructions-menu",
+  "settings-menu",
+  "pause-menu",
+  "results-menu",
+];
+const menuPanels = new Map(
+  menuPanelIds.map((id) => {
+    const panel = document.getElementById(id);
+    if (!(panel instanceof HTMLElement)) {
+      throw new Error(`Required navigation panel "${id}" was not found.`);
+    }
+    return [panel.dataset.menuScreen, panel];
+  }),
+);
+const audioVolume = document.getElementById("audio-volume");
+const audioVolumeValue = document.getElementById("audio-volume-value");
+const audioMuted = document.getElementById("audio-muted");
+const audioStatus = document.getElementById("audio-status");
+const resultsTitle = document.getElementById("results-title");
+const resultsCopy = document.getElementById("results-copy");
+const nextLevelButton = document.getElementById("next-level-button");
+if (
+  !(audioVolume instanceof HTMLInputElement) ||
+  !(audioVolumeValue instanceof HTMLOutputElement) ||
+  !(audioMuted instanceof HTMLInputElement) ||
+  !(audioStatus instanceof HTMLElement) ||
+  !(resultsTitle instanceof HTMLElement) ||
+  !(resultsCopy instanceof HTMLElement) ||
+  !(nextLevelButton instanceof HTMLButtonElement)
+) {
+  throw new Error("Required menu, audio, or results controls were not found.");
+}
+let currentMenuScreen = "main-menu";
+const audioState = {
+  context: null,
+  masterGain: null,
+  musicGain: null,
+  effectsGain: null,
+  musicTimer: 0,
+  musicStep: 0,
+  volume: Number(audioVolume.value),
+  muted: audioMuted.checked,
+  lastWarningAt: -Infinity,
+};
 if (
   !(tutorialPanel instanceof HTMLElement) ||
   !(tutorialHeading instanceof HTMLElement) ||
@@ -813,15 +862,367 @@ const symmetryAxisIndicators = gameState.symmetryAxes.map((axis, index) => {
 
 let previousFrameTime = 0;
 
+function showNavigationScreen(screen, focus = true) {
+  currentMenuScreen = screen;
+  gameShell.dataset.screen = screen;
+  for (const [screenName, panel] of menuPanels) {
+    panel.hidden = screenName !== screen;
+  }
+
+  if (screen === "game") {
+    if (focus) canvas.focus({ preventScroll: true });
+    return;
+  }
+
+  const panel = menuPanels.get(screen);
+  if (!panel) {
+    throw new Error(`Navigation screen "${screen}" was not found.`);
+  }
+  if (!focus) return;
+  const focusTarget = panel.querySelector(
+    "button:not([hidden]), input:not([hidden])",
+  );
+  if (focusTarget instanceof HTMLElement) {
+    focusTarget.focus({ preventScroll: true });
+  }
+}
+
+function updateResultsMenu() {
+  const won = gameState.status === "won";
+  resultsTitle.textContent = won
+    ? gameState.currentLevel === 5
+      ? "SYMMETRY RESTORED"
+      : "FORGE MASTERED"
+    : "FORGE SHATTERED";
+  resultsCopy.textContent = won
+    ? gameState.currentLevel === 5
+      ? "Every hearth is synchronized. The rose window shines as one."
+      : `Level ${gameState.currentLevel} complete. Continue your journey or replay this level.`
+    : gameState.interaction.message || "The forge fell silent. Try again.";
+  nextLevelButton.hidden = !won || gameState.currentLevel >= 5;
+  const retryButton = menuPanels
+    .get("results")
+    ?.querySelector('[data-action="restart"]');
+  if (retryButton instanceof HTMLButtonElement) {
+    retryButton.textContent = won ? "Replay level" : "Retry level";
+  }
+}
+
+function synchronizeNavigation() {
+  const screen =
+    gameState.status === "playing"
+      ? "game"
+      : gameState.status === "paused"
+        ? "pause"
+        : ["won", "failed"].includes(gameState.status)
+          ? "results"
+          : null;
+  if (screen && screen !== currentMenuScreen) {
+    if (screen === "results") updateResultsMenu();
+    showNavigationScreen(screen);
+  }
+  if (screen === "results") updateResultsMenu();
+}
+
+function beginNewGame(level) {
+  gameState.score = 0;
+  startLevel(level);
+  ensureAudio();
+}
+
+function handleMenuAction(event) {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest("button[data-action]");
+  if (!(button instanceof HTMLButtonElement)) return;
+
+  switch (button.dataset.action) {
+    case "play":
+      beginNewGame(1);
+      break;
+    case "open-levels":
+      showNavigationScreen("level-select");
+      break;
+    case "open-instructions":
+      showNavigationScreen("instructions");
+      break;
+    case "open-settings":
+      showNavigationScreen("settings");
+      break;
+    case "start-level": {
+      const level = Number(button.dataset.level);
+      if (!Number.isInteger(level) || level < 1 || level > 5) {
+        throw new Error("The selected level is invalid.");
+      }
+      beginNewGame(level);
+      break;
+    }
+    case "main-menu":
+      gameState.status = "menu";
+      keys.clear();
+      player.velocityX = 0;
+      player.velocityY = 0;
+      gameState.interaction.active = null;
+      showNavigationScreen("main-menu");
+      break;
+    case "resume":
+      if (gameState.status === "paused") {
+        gameState.status = "playing";
+        ensureAudio();
+        showNavigationScreen("game", false);
+        canvas.focus({ preventScroll: true });
+      }
+      break;
+    case "restart":
+      startLevel(gameState.currentLevel);
+      ensureAudio();
+      break;
+    case "next-level":
+      if (gameState.status === "won" && gameState.currentLevel < 5) {
+        startLevel(gameState.currentLevel + 1);
+        ensureAudio();
+      }
+      break;
+  }
+}
+
+function setAudioStatus(message) {
+  audioStatus.textContent = message;
+}
+
+function applyAudioSettings() {
+  audioVolumeValue.value = `${Math.round(audioState.volume * 100)}%`;
+  if (audioState.context && audioState.masterGain) {
+    const now = audioState.context.currentTime;
+    audioState.masterGain.gain.cancelScheduledValues(now);
+    audioState.masterGain.gain.setValueAtTime(
+      audioState.masterGain.gain.value,
+      now,
+    );
+    if (audioState.muted) {
+      audioState.masterGain.gain.linearRampToValueAtTime(0, now + 0.015);
+    } else {
+      audioState.masterGain.gain.setTargetAtTime(
+        audioState.volume,
+        now,
+        0.04,
+      );
+    }
+  }
+}
+
+function createAudioTone(
+  frequency,
+  duration,
+  waveform,
+  volume,
+  destination,
+  endFrequency = frequency,
+  delay = 0,
+) {
+  const audioContext = audioState.context;
+  if (!audioContext || !destination || duration <= 0) return;
+
+  const startTime = audioContext.currentTime + delay;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(Math.max(1, frequency), startTime);
+  if (endFrequency !== frequency) {
+    oscillator.frequency.exponentialRampToValueAtTime(
+      Math.max(1, endFrequency),
+      startTime + duration,
+    );
+  }
+  envelope.gain.setValueAtTime(0.0001, startTime);
+  envelope.gain.exponentialRampToValueAtTime(
+    Math.max(0.0002, volume),
+    startTime + Math.min(0.035, duration / 3),
+  );
+  envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(envelope);
+  envelope.connect(destination);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.01);
+}
+
+function playBackgroundChord() {
+  if (
+    !audioState.context ||
+    !audioState.musicGain ||
+    audioState.context.state !== "running" ||
+    audioState.muted
+  ) {
+    return;
+  }
+
+  const chords = [
+    [110, 164.81, 220],
+    [98, 146.83, 196],
+    [130.81, 196, 261.63],
+    [87.31, 130.81, 174.61],
+  ];
+  const chord = chords[audioState.musicStep % chords.length];
+  for (const frequency of chord) {
+    createAudioTone(
+      frequency,
+      1.75,
+      "sine",
+      0.035,
+      audioState.musicGain,
+    );
+  }
+  createAudioTone(
+    chord[1] * 2,
+    0.75,
+    "triangle",
+    0.025,
+    audioState.musicGain,
+    chord[1] * 2.03,
+    0.25,
+  );
+  audioState.musicStep += 1;
+}
+
+function ensureAudio() {
+  if (!audioState.context) {
+    const AudioContextConstructor = window.AudioContext;
+    if (!AudioContextConstructor) {
+      setAudioStatus("Web Audio is not supported in this browser.");
+      return false;
+    }
+
+    const audioContext = new AudioContextConstructor();
+    const masterGain = audioContext.createGain();
+    const musicGain = audioContext.createGain();
+    const effectsGain = audioContext.createGain();
+    musicGain.gain.value = 0.7;
+    effectsGain.gain.value = 0.8;
+    musicGain.connect(masterGain);
+    effectsGain.connect(masterGain);
+    masterGain.connect(audioContext.destination);
+    audioState.context = audioContext;
+    audioState.masterGain = masterGain;
+    audioState.musicGain = musicGain;
+    audioState.effectsGain = effectsGain;
+    audioState.musicTimer = window.setInterval(playBackgroundChord, 1800);
+    applyAudioSettings();
+  }
+
+  if (audioState.context.state !== "running") {
+    void audioState.context.resume().then(
+      () => {
+        applyAudioSettings();
+        if (audioState.musicStep === 0) playBackgroundChord();
+        setAudioStatus(
+          audioState.muted
+            ? "Audio muted."
+            : "Ambient music and sound effects enabled.",
+        );
+      },
+      () => setAudioStatus("Audio could not start. Check your browser settings."),
+    );
+  } else {
+    setAudioStatus(
+      audioState.muted
+        ? "Audio muted."
+        : "Ambient music and sound effects enabled.",
+    );
+    if (audioState.musicStep === 0) playBackgroundChord();
+  }
+  return true;
+}
+
+function playGameSound(sound) {
+  const destination = audioState.effectsGain;
+  if (
+    !audioState.context ||
+    !destination ||
+    audioState.context.state !== "running" ||
+    audioState.muted
+  ) {
+    return;
+  }
+
+  switch (sound) {
+    case "bellows":
+      createAudioTone(190, 0.3, "sawtooth", 0.11, destination, 72);
+      break;
+    case "forge":
+      createAudioTone(440, 0.32, "triangle", 0.09, destination);
+      createAudioTone(660, 0.42, "sine", 0.055, destination, 720, 0.08);
+      break;
+    case "warning": {
+      const now = audioState.context.currentTime;
+      if (now - audioState.lastWarningAt < 1.2) return;
+      audioState.lastWarningAt = now;
+      createAudioTone(740, 0.13, "square", 0.045, destination, 600);
+      createAudioTone(740, 0.13, "square", 0.045, destination, 600, 0.22);
+      break;
+    }
+    case "crack":
+      createAudioTone(820, 0.12, "sawtooth", 0.055, destination, 240);
+      break;
+    case "collapse":
+      createAudioTone(105, 0.35, "triangle", 0.12, destination, 48);
+      break;
+    case "complete":
+      createAudioTone(392, 0.65, "sine", 0.09, destination);
+      createAudioTone(494, 0.65, "sine", 0.07, destination, 523, 0.12);
+      createAudioTone(587, 0.8, "triangle", 0.06, destination, 659, 0.24);
+      break;
+    case "failure":
+      createAudioTone(330, 0.55, "triangle", 0.09, destination, 165);
+      createAudioTone(220, 0.7, "sine", 0.06, destination, 110, 0.16);
+      break;
+  }
+}
+
 function initialize() {
   context.imageSmoothingEnabled = true;
   startLevel(gameState.currentLevel);
+  gameState.status = "menu";
+  showNavigationScreen("main-menu");
+  gameShell.addEventListener("click", handleMenuAction);
+  gameShell.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || currentMenuScreen === "game") return;
+    const panel = menuPanels.get(currentMenuScreen);
+    if (!panel) return;
+    const focusable = Array.from(
+      panel.querySelectorAll("button:not([hidden]), input:not([hidden])"),
+    ).filter((element) => element instanceof HTMLElement);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!(first instanceof HTMLElement) || !(last instanceof HTMLElement)) return;
+    if (event.shiftKey && (!panel.contains(document.activeElement) || document.activeElement === first)) {
+      event.preventDefault();
+      last.focus();
+    } else if (
+      !event.shiftKey &&
+      (!panel.contains(document.activeElement) || document.activeElement === last)
+    ) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  audioVolume.addEventListener("input", () => {
+    audioState.volume = Math.max(0, Math.min(1, Number(audioVolume.value)));
+    applyAudioSettings();
+  });
+  audioMuted.addEventListener("change", () => {
+    audioState.muted = audioMuted.checked;
+    applyAudioSettings();
+    if (audioState.muted) {
+      setAudioStatus("Audio muted.");
+    } else {
+      ensureAudio();
+    }
+  });
   canvas.addEventListener("pointerdown", () => {
     canvas.focus({ preventScroll: true });
   });
 
   window.addEventListener("keydown", (event) => {
-    if (isEditableTarget(event.target)) return;
+    if (isEditableTarget(event.target) && event.code !== "Escape") return;
 
     if (
       event.target instanceof Element &&
@@ -851,8 +1252,24 @@ function initialize() {
         keys.clear();
         player.velocityX = 0;
         gameState.interaction.active = null;
+        showNavigationScreen("pause", false);
       } else if (gameState.status === "paused") {
         gameState.status = "playing";
+        ensureAudio();
+        showNavigationScreen("game", false);
+        canvas.focus({ preventScroll: true });
+      } else if (
+        event.code === "Escape" &&
+        gameState.status === "menu" &&
+        currentMenuScreen !== "main-menu"
+      ) {
+        showNavigationScreen("main-menu");
+      } else if (
+        event.code === "Escape" &&
+        ["won", "failed"].includes(gameState.status)
+      ) {
+        gameState.status = "menu";
+        showNavigationScreen("main-menu");
       }
       return;
     }
@@ -942,6 +1359,7 @@ function initialize() {
       gameState.status = "paused";
       player.velocityX = 0;
       gameState.interaction.active = null;
+      showNavigationScreen("pause", false);
     }
   });
 }
@@ -1083,6 +1501,7 @@ function startLevel(level) {
   keys.clear();
   updateForgeTemperatures(0);
   updateObjectives();
+  showNavigationScreen("game");
 }
 
 function interactWith(interactable) {
@@ -1130,6 +1549,7 @@ function tendForge(forgeId) {
     forge.maxTemperature,
     forge.temperature + temperatureIncrease,
   );
+  playGameSound("forge");
   consumeForgePressure(forge.pressureNodeId, 12);
   gameState.score += 10;
   gameState.feedback.forgePulse = 1;
@@ -1177,6 +1597,7 @@ function activateBellows(bellowsId) {
   bellows.cooldown = 0.65;
   bellows.animationPhase = "compress";
   bellows.animationElapsed = 0;
+  playGameSound("bellows");
   if (gameState.tutorial.active) gameState.tutorial.pumped = true;
   gameState.interaction.message = `${bellows.label} compressing...`;
   gameState.timers.interactionMessage = 1.8;
@@ -1429,6 +1850,7 @@ function failGame(reason, message) {
   keys.clear();
   player.velocityX = 0;
   player.velocityY = 0;
+  playGameSound("failure");
 }
 
 function updatePressureNetwork(deltaTime) {
@@ -1623,6 +2045,7 @@ function updateForgeTemperatures(deltaTime) {
     if (forge.criticalCondition !== criticalCondition) {
       forge.criticalCondition = criticalCondition;
       forge.criticalElapsed = 0;
+      if (criticalCondition !== null) playGameSound("warning");
     }
     const criticalGrace =
       criticalCondition === "high"
@@ -1872,6 +2295,7 @@ function updateObjectives(deltaTime = 0) {
         ? "Ultimate symmetry restored! Press R to replay Level 5."
         : "Forge mastered! Press Enter for the next level.";
     gameState.timers.interactionMessage = 0;
+    playGameSound("complete");
   }
 }
 
@@ -2090,6 +2514,7 @@ function update(deltaTime, clockDeltaTime = deltaTime) {
     keys.clear();
     player.velocityX = 0;
     gameState.interaction.message = "Time ran out. Press R to retry this level.";
+    playGameSound("failure");
     return;
   }
 
@@ -2223,6 +2648,7 @@ function update(deltaTime, clockDeltaTime = deltaTime) {
     gameState.interaction.active = null;
     gameState.interaction.message = "You fell through the forge floor. Press R to retry.";
     keys.clear();
+    playGameSound("failure");
     return;
   }
   gameState.interaction.active =
@@ -2283,6 +2709,7 @@ function startFloorTileCountdown(tile) {
   tile.state = "cracking";
   tile.triggeredAt = gameState.timers.elapsed;
   tile.collapseAt = tile.triggeredAt + FLOOR_TILE_COLLAPSE_DELAY;
+  playGameSound("crack");
 }
 
 function updateFloorTiles() {
@@ -2300,6 +2727,7 @@ function updateFloorTiles() {
       if (gameState.timers.elapsed >= tile.collapseAt) {
         tile.state = "collapsing";
         tile.collapseStartedAt = tile.collapseAt;
+        playGameSound("collapse");
       }
     }
 
@@ -2333,6 +2761,7 @@ function resolveOverlappingSolid(solidColliders) {
 }
 
 function render() {
+  synchronizeNavigation();
   context.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
   drawBackground();
   drawRoseWindow();
@@ -3166,41 +3595,9 @@ function drawControls() {
 }
 
 function drawStatusOverlay() {
-  if (gameState.status === "playing") return;
-
-  context.fillStyle = "rgba(10, 10, 22, 0.72)";
-  context.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
   if (gameState.status === "won" && gameState.currentLevel === 5) {
     drawUltimateVictorySigil();
   }
-  context.textAlign = "center";
-  context.fillStyle = "#f4c578";
-  context.font = "700 48px system-ui, sans-serif";
-  const title = gameState.status === "paused"
-    ? "PAUSED"
-    : gameState.status === "won"
-      ? gameState.currentLevel === 5
-        ? "SYMMETRY RESTORED"
-        : "FORGE MASTERED"
-      : gameState.failureReason === "fall"
-        ? "FLOOR COLLAPSED"
-        : gameState.failureReason === "critical-temperature"
-          ? "HEARTH TEMPERATURE CRITICAL"
-          : gameState.failureReason === "temperature-system"
-            ? "FORGE SYSTEM FAILURE"
-            : "TIME'S UP";
-  context.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
-  context.fillStyle = "#f0eaf0";
-  context.font = "600 20px system-ui, sans-serif";
-  const hint = gameState.status === "paused"
-    ? "Press P or Escape to resume"
-    : gameState.status === "won"
-      ? gameState.currentLevel === 5
-        ? "All hearths synchronized · Press R to replay Level 5"
-        : "Press Enter for the next level · R to replay"
-      : "Press R to retry";
-  context.fillText(hint, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
-  context.textAlign = "start";
 }
 
 function drawUltimateVictorySigil() {
