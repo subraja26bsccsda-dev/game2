@@ -272,6 +272,7 @@ const gameState = {
     velocityY: 0,
     facing: 1,
     grounded: true,
+    dropThroughPlatformY: null,
     health: 100,
     maxHealth: 100,
   },
@@ -447,15 +448,31 @@ let previousFrameTime = 0;
 function initialize() {
   context.imageSmoothingEnabled = true;
   startLevel(gameState.currentLevel);
+  canvas.addEventListener("pointerdown", () => {
+    canvas.focus({ preventScroll: true });
+  });
 
   window.addEventListener("keydown", (event) => {
+    if (isEditableTarget(event.target)) return;
+
     if (
-      ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "Escape"].includes(
-        event.code,
-      ) ||
-      ["KeyQ", "KeyT", "Digit1", "Digit2", "Digit3", "Digit4"].includes(
-        event.code,
-      )
+      event.target instanceof Element &&
+      event.target.closest("button") &&
+      !["KeyP", "Escape"].includes(event.code)
+    ) {
+      return;
+    }
+
+    if (
+      [
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Space",
+        "Escape",
+      ].includes(event.code) ||
+      ["KeyQ", "KeyT", "Digit1", "Digit2", "Digit3", "Digit4"].includes(event.code)
     ) {
       event.preventDefault();
     }
@@ -464,6 +481,8 @@ function initialize() {
       if (gameState.status === "playing") {
         gameState.status = "paused";
         keys.clear();
+        player.velocityX = 0;
+        gameState.interaction.active = null;
       } else if (gameState.status === "paused") {
         gameState.status = "playing";
       }
@@ -481,9 +500,10 @@ function initialize() {
 
     if (gameState.status !== "playing") return;
 
+    if (event.repeat || keys.has(event.code)) return;
+
     const axisIndex = Number(event.code.slice(-1)) - 1;
     if (
-      !event.repeat &&
       event.code.startsWith("Digit") &&
       axisIndex >= 0 &&
       axisIndex < gameState.symmetryAxes.length
@@ -492,28 +512,70 @@ function initialize() {
       return;
     }
 
-    if (!event.repeat && ["KeyQ", "KeyT"].includes(event.code)) {
+    if (["KeyQ", "KeyT"].includes(event.code)) {
       rotateSelectedSymmetryAxis(event.code === "KeyQ" ? -1 : 1);
       return;
     }
 
-    keys.add(event.code);
-    if (
-      !event.repeat &&
-      ["KeyW", "ArrowUp", "Space"].includes(event.code) &&
-      player.grounded
-    ) {
-      player.velocityY = JUMP_VELOCITY;
-      player.grounded = false;
+    if (["KeyA", "KeyD", "ArrowLeft", "ArrowRight"].includes(event.code)) {
+      keys.add(event.code);
+      return;
     }
 
-    if (!event.repeat && event.code === "KeyE" && gameState.interaction.active) {
-      interactWith(gameState.interaction.active);
+    if (["KeyW", "ArrowUp", "Space"].includes(event.code)) {
+      keys.add(event.code);
+      if (!player.grounded) return;
+      player.velocityY = JUMP_VELOCITY;
+      player.grounded = false;
+      return;
+    }
+
+    if (["KeyS", "ArrowDown"].includes(event.code)) {
+      keys.add(event.code);
+      dropThroughPlatform();
+      return;
+    }
+
+    if (event.code === "KeyE") {
+      keys.add(event.code);
+      if (gameState.interaction.active) {
+        interactWith(gameState.interaction.active);
+      }
     }
   });
 
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) keys.clear();
+  });
+}
+
+function isEditableTarget(target) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
+  );
+}
+
+function dropThroughPlatform() {
+  if (!player.grounded) return;
+
+  const platform = gameState.floorTiles.find(
+    (tile) =>
+      tile.y < GROUND_Y &&
+      tile.state !== "collapsing" &&
+      tile.state !== "collapsed" &&
+      Math.abs(player.y + PLAYER_HEIGHT - tile.y) <= 1 &&
+      horizontalOverlap(playerBounds(), tile),
+  );
+  if (!platform) return;
+
+  player.dropThroughPlatformY = platform.y;
+  player.y += 1;
+  player.velocityY = 60;
+  player.grounded = false;
 }
 
 function startLevel(level) {
@@ -526,6 +588,7 @@ function startLevel(level) {
   gameState.player.velocityY = 0;
   gameState.player.facing = 1;
   gameState.player.grounded = true;
+  gameState.player.dropThroughPlatformY = null;
   gameState.player.health = gameState.player.maxHealth;
   for (const bellows of gameState.bellows) {
     bellows.isActive = false;
@@ -731,13 +794,20 @@ function getSymmetryAxis(axisId) {
 }
 
 function selectSymmetryAxis(axisId) {
-  if (!getSymmetryAxis(axisId)) return;
+  if (gameState.status !== "playing" || !getSymmetryAxis(axisId)) return;
   gameState.selectedSymmetryAxisId = axisId;
 }
 
 function rotateSelectedSymmetryAxis(direction) {
   const axis = getSymmetryAxis(gameState.selectedSymmetryAxisId);
-  if (!axis || !Number.isFinite(direction) || direction === 0) return;
+  if (
+    gameState.status !== "playing" ||
+    !axis ||
+    !Number.isFinite(direction) ||
+    direction === 0
+  ) {
+    return;
+  }
   axis.desiredAngle = normalizeAxisAngle(
     axis.desiredAngle + Math.sign(direction) * (5 * Math.PI) / 180,
   );
@@ -1008,6 +1078,9 @@ function updateObjectives() {
   }
   if (gameState.objectives.every((objective) => objective.completed)) {
     gameState.status = "won";
+    gameState.interaction.active = null;
+    keys.clear();
+    player.velocityX = 0;
     gameState.interaction.message = "Forge mastered! Press Enter for the next level.";
     gameState.timers.interactionMessage = 0;
   }
@@ -1108,6 +1181,9 @@ function update(deltaTime) {
   if (gameState.timers.countdown === 0) {
     gameState.status = "failed";
     gameState.failureReason = "timeout";
+    gameState.interaction.active = null;
+    keys.clear();
+    player.velocityX = 0;
     gameState.interaction.message = "Time ran out. Press R to retry this level.";
     return;
   }
@@ -1115,6 +1191,7 @@ function update(deltaTime) {
   updatePressureNetwork(deltaTime);
   updateForgeTemperatures(deltaTime);
   updateObjectives();
+  if (gameState.status !== "playing") return;
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -1270,8 +1347,20 @@ function intersectsAABB(first, second) {
 }
 
 function getSolidColliders() {
+  if (
+    player.dropThroughPlatformY !== null &&
+    player.y >= player.dropThroughPlatformY + 33
+  ) {
+    player.dropThroughPlatformY = null;
+  }
+
   const floorColliders = gameState.floorTiles
-    .filter((tile) => tile.state !== "collapsing" && tile.state !== "collapsed")
+    .filter(
+      (tile) =>
+        tile.state !== "collapsing" &&
+        tile.state !== "collapsed" &&
+        tile.y !== player.dropThroughPlatformY,
+    )
     .map((tile) => ({
       ...tile,
       height: tile.y === GROUND_Y ? GAME_HEIGHT - GROUND_Y : 33,
@@ -2067,14 +2156,14 @@ function drawControls() {
   context.font = "600 16px system-ui, sans-serif";
   context.fillText("MOVE  A / D  or  \u2190 / \u2192", 28, 38);
   context.fillText("JUMP  W / \u2191 / SPACE", 28, 62);
+  context.fillText("DROP  S / \u2193  ·  PAUSE  P / ESC", 28, 86);
 
   if (gameState.interaction.active) {
-    const action = gameState.interaction.active.type === "bellows" ? "PUMP" : "TEND";
     context.fillStyle = "#f4c578";
     context.fillText(
-      `E  ${action} THE ${gameState.interaction.active.label.toUpperCase()}`,
+      `E  INTERACT: ${gameState.interaction.active.label.toUpperCase()}`,
       28,
-      86,
+      110,
     );
   }
   if (gameState.interaction.message) {
@@ -2082,7 +2171,7 @@ function drawControls() {
     context.fillText(
       gameState.interaction.message,
       28,
-      gameState.interaction.active ? 110 : 86,
+      gameState.interaction.active ? 134 : 110,
     );
   }
 }

@@ -33,6 +33,11 @@ body {
   background: #171a2b;
 }
 
+#game-canvas:focus-visible {
+  outline: 2px solid #9ce5d2;
+  outline-offset: -2px;
+}
+
 .game-hud {
   position: absolute;
   z-index: 2;
