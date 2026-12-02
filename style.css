@@ -126,6 +126,30 @@ body {
   color: #ff9382;
 }
 
+.hud-time-warning {
+  margin: 0.3em 0 0;
+  color: #ffd17a;
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: right;
+}
+
+.hud-time-warning[data-warning-level="warning"] {
+  animation: time-warning-pulse 0.9s ease-in-out infinite alternate;
+}
+
+.hud-time-warning[data-warning-level="critical"] {
+  color: #ff685b;
+  animation: time-warning-pulse 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes time-warning-pulse {
+  to {
+    text-shadow: 0 0 8px currentColor;
+  }
+}
+
 .game-hud[data-game-state="failed"] {
   border-color: rgba(255, 104, 91, 0.8);
 }
@@ -532,5 +556,15 @@ body {
   }
   to {
     box-shadow: inset 0 0 0 1px rgba(255, 80, 65, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-time-warning,
+  .temperature-card[data-heat-state="overheating"],
+  .temperature-card[data-critical-state="low"],
+  .temperature-card[data-critical-state="high"],
+  .network-edge.is-flowing {
+    animation: none;
   }
 }

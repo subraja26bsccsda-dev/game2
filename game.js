@@ -696,6 +696,7 @@ const gameHud = document.getElementById("game-hud");
 const hudLevel = document.getElementById("hud-level");
 const hudScore = document.getElementById("hud-score");
 const hudTime = document.getElementById("hud-time");
+const hudTimeWarning = document.getElementById("hud-time-warning");
 const hudHealthValue = document.getElementById("hud-health-value");
 const hudHealthMeter = document.getElementById("hud-health-meter");
 const hudObjectiveList = document.getElementById("hud-objective-list");
@@ -711,6 +712,7 @@ if (
   !(hudLevel instanceof HTMLOutputElement) ||
   !(hudScore instanceof HTMLOutputElement) ||
   !(hudTime instanceof HTMLOutputElement) ||
+  !(hudTimeWarning instanceof HTMLElement) ||
   !(hudHealthValue instanceof HTMLOutputElement) ||
   !(hudHealthMeter instanceof HTMLProgressElement) ||
   !(hudObjectiveList instanceof HTMLUListElement) ||
@@ -934,7 +936,13 @@ function initialize() {
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) keys.clear();
+    if (!document.hidden) return;
+    keys.clear();
+    if (gameState.status === "playing") {
+      gameState.status = "paused";
+      player.velocityX = 0;
+      gameState.interaction.active = null;
+    }
   });
 }
 
@@ -1945,7 +1953,22 @@ function updateGameHud() {
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = String(remainingSeconds % 60).padStart(2, "0");
   hudTime.value = `${minutes}:${seconds}`;
-  hudTime.dataset.urgent = remainingSeconds < 30 ? "true" : "false";
+  const warningLevel =
+    remainingSeconds <= 10
+      ? "critical"
+      : remainingSeconds <= 30
+        ? "warning"
+        : "";
+  hudTime.dataset.urgent = warningLevel ? "true" : "false";
+  hudTimeWarning.hidden =
+    !warningLevel || !["playing", "paused"].includes(gameState.status);
+  hudTimeWarning.dataset.warningLevel = warningLevel;
+  hudTimeWarning.textContent =
+    warningLevel === "critical" ? "TIME CRITICAL · 10s LEFT" : "TIME LOW · 30s LEFT";
+  hudTime.setAttribute(
+    "aria-label",
+    `${minutes} minutes ${Number(seconds)} seconds remaining`,
+  );
 
   hudHealthValue.value = `${gameState.player.health}/${gameState.player.maxHealth}`;
   hudHealthMeter.max = gameState.player.maxHealth;
@@ -2028,7 +2051,7 @@ function updateGameHud() {
   hudFloorWarning.hidden = false;
 }
 
-function update(deltaTime) {
+function update(deltaTime, clockDeltaTime = deltaTime) {
   gameState.timers.animation += deltaTime;
   gameState.feedback.forgePulse = Math.max(
     0,
@@ -2036,16 +2059,30 @@ function update(deltaTime) {
   );
   if (gameState.status !== "playing") return;
 
-  gameState.timers.elapsed += deltaTime;
+  const elapsedTime = Number.isFinite(clockDeltaTime)
+    ? Math.max(0, clockDeltaTime)
+    : deltaTime;
+  gameState.timers.elapsed += elapsedTime;
   updateFloorTiles();
-  gameState.timers.countdown = Math.max(0, gameState.timers.countdown - deltaTime);
+  gameState.timers.countdown = Math.max(
+    0,
+    gameState.timers.countdown - elapsedTime,
+  );
   gameState.timers.interactionMessage = Math.max(
     0,
-    gameState.timers.interactionMessage - deltaTime,
+    gameState.timers.interactionMessage - elapsedTime,
   );
   if (gameState.timers.interactionMessage === 0) {
     gameState.interaction.message = "";
   }
+  updateLevelMechanics(deltaTime);
+  updateSymmetryAxes(deltaTime);
+  updateBellows(deltaTime);
+  updatePressureNetwork(deltaTime);
+  updateForgeTemperatures(deltaTime);
+  if (gameState.status !== "playing") return;
+  updateObjectives(elapsedTime);
+  if (gameState.status !== "playing") return;
   if (gameState.timers.countdown === 0) {
     gameState.status = "failed";
     gameState.failureReason = "timeout";
@@ -2055,14 +2092,6 @@ function update(deltaTime) {
     gameState.interaction.message = "Time ran out. Press R to retry this level.";
     return;
   }
-  updateLevelMechanics(deltaTime);
-  updateSymmetryAxes(deltaTime);
-  updateBellows(deltaTime);
-  updatePressureNetwork(deltaTime);
-  updateForgeTemperatures(deltaTime);
-  if (gameState.status !== "playing") return;
-  updateObjectives(deltaTime);
-  if (gameState.status !== "playing") return;
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
@@ -3020,7 +3049,13 @@ function drawFloorTileCracks(tile) {
 
 function drawPlayer() {
   const running = player.grounded && Math.abs(player.velocityX) > 25;
-  const swing = running ? Math.sin(gameState.timers.animation * 14) * 0.55 : 0;
+  const jumping = !player.grounded && player.velocityY < 0;
+  const falling = !player.grounded && player.velocityY >= 0;
+  const stride = running ? Math.sin(gameState.timers.animation * 14) : 0;
+  const swing = stride * 0.55;
+  const legTuck = jumping ? 5 : falling ? -1 : 0;
+  const handY = jumping ? -38 : falling ? -20 : -8;
+  const armSpread = falling ? 8 : 0;
   const bob = player.grounded && !running
     ? Math.sin(gameState.timers.animation * 3) * 1.2
     : 0;
@@ -3033,28 +3068,47 @@ function drawPlayer() {
   context.scale(player.facing, 1);
   context.lineCap = "round";
 
+  context.strokeStyle = "#594b70";
+  context.lineWidth = 7;
+  context.beginPath();
+  context.moveTo(-7, -18);
+  context.lineTo(-8 + stride * 8, -8 - legTuck);
+  context.lineTo(-9 + stride * 14, -2 - legTuck);
+  context.moveTo(7, -18);
+  context.lineTo(8 - stride * 8, -8 - legTuck);
+  context.lineTo(9 - stride * 14, -2 - legTuck);
+  context.stroke();
+  context.strokeStyle = "#ffca86";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(-9 + stride * 14, -2 - legTuck);
+  context.lineTo(-14 + stride * 14, -1 - legTuck);
+  context.moveTo(9 - stride * 14, -2 - legTuck);
+  context.lineTo(14 - stride * 14, -1 - legTuck);
+  context.stroke();
+
   context.strokeStyle = "#ffca86";
   context.lineWidth = 6;
   context.beginPath();
-  context.moveTo(-8, -20);
-  context.lineTo(-10 + swing * 9, -8);
-  context.moveTo(8, -20);
-  context.lineTo(10 - swing * 9, -8);
+  context.moveTo(-8, -27);
+  context.lineTo(-12 + swing * 9 - armSpread, handY);
+  context.moveTo(8, -27);
+  context.lineTo(12 - swing * 9 + armSpread, handY);
   context.stroke();
 
   context.fillStyle = "#ffca86";
   context.beginPath();
-  context.ellipse(-10 + swing * 9, -7, 5, 3, 0, 0, Math.PI * 2);
-  context.ellipse(10 - swing * 9, -7, 5, 3, 0, 0, Math.PI * 2);
+  context.ellipse(-12 + swing * 9 - armSpread, handY, 5, 3, 0, 0, Math.PI * 2);
+  context.ellipse(12 - swing * 9 + armSpread, handY, 5, 3, 0, 0, Math.PI * 2);
   context.fill();
 
   context.strokeStyle = "#a58bff";
   context.lineWidth = 8;
   context.beginPath();
   context.moveTo(-7, -18);
-  context.lineTo(-8 - swing * 12, -3);
+  context.lineTo(-8 - stride * 12, -3);
   context.moveTo(7, -18);
-  context.lineTo(8 + swing * 12, -3);
+  context.lineTo(8 + stride * 12, -3);
   context.stroke();
 
   context.fillStyle = "#7de8d0";
@@ -3172,11 +3226,13 @@ function drawUltimateVictorySigil() {
 }
 
 function gameLoop(timestamp) {
-  const elapsed = previousFrameTime === 0 ? 0 : (timestamp - previousFrameTime) / 1000;
+  const elapsed = previousFrameTime === 0
+    ? 0
+    : Math.max(0, (timestamp - previousFrameTime) / 1000);
   const deltaTime = Math.min(elapsed, MAX_DELTA_TIME);
   previousFrameTime = timestamp;
 
-  update(deltaTime);
+  update(deltaTime, elapsed);
   render();
   requestAnimationFrame(gameLoop);
 }
