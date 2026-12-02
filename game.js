@@ -15,6 +15,38 @@ const FLOOR_TILE_SIZE = 64;
 const FLOOR_TILE_COLLAPSE_DELAY = 2;
 const FLOOR_TILE_COLLAPSE_DURATION = 0.32;
 const LEVEL_DURATION_SECONDS = 180;
+const AWAKENING_LEVEL = 1;
+const AWAKENING_LEVEL_DURATION_SECONDS = 300;
+const AWAKENING_TUTORIAL_STEPS = [
+  {
+    flag: "moved",
+    title: "The Awakening Forge · 1/6",
+    message:
+      "Move with A/D or the arrows; jump with W, Up, or Space. This level's floors are safe.",
+  },
+  {
+    flag: "pumped",
+    title: "Step 2 of 6 · Pump",
+    message: "Stand near WEST BELLOWS and tap E once to add pressure.",
+  },
+  {
+    flag: "aligned",
+    title: "Step 3 of 6 · Align",
+    message: "Press 3 to select WEST, then tap Q once until its status reads ALIGNED.",
+  },
+  {
+    flag: "pressureSeen",
+    title: "Step 4 of 6 · Follow the flow",
+    message:
+      "Watch the pressure diagram as the bellows feeds the linked hearths.",
+  },
+  {
+    flag: "tended",
+    title: "Step 5 of 6 · Tend a hearth",
+    message:
+      "Near either hearth, tap E when its pressure reaches 20% to raise its temperature.",
+  },
+];
 const PLATFORMS = [
   { x: 185, y: 530, width: 220 },
   { x: 495, y: 440, width: 220 },
@@ -338,6 +370,15 @@ const gameState = {
     integrity: 100,
   })),
   objectives: [],
+  tutorial: {
+    active: false,
+    moved: false,
+    pumped: false,
+    aligned: false,
+    pressureStepStartedAt: null,
+    pressureSeen: false,
+    tended: false,
+  },
   timers: {
     countdown: LEVEL_DURATION_SECONDS,
     elapsed: 0,
@@ -356,6 +397,11 @@ const hudHealthValue = document.getElementById("hud-health-value");
 const hudHealthMeter = document.getElementById("hud-health-meter");
 const hudObjectiveList = document.getElementById("hud-objective-list");
 const hudFloorWarning = document.getElementById("hud-floor-warning");
+const tutorialPanel = document.getElementById("tutorial-panel");
+const tutorialHeading = document.getElementById("tutorial-heading");
+const tutorialCopy = document.getElementById("tutorial-copy");
+const tutorialFeedback = document.getElementById("tutorial-feedback");
+const tutorialProgress = document.getElementById("tutorial-progress");
 if (
   !(gameHud instanceof HTMLElement) ||
   !(hudLevel instanceof HTMLOutputElement) ||
@@ -367,6 +413,15 @@ if (
   !(hudFloorWarning instanceof HTMLElement)
 ) {
   throw new Error("Required game HUD elements were not found.");
+}
+if (
+  !(tutorialPanel instanceof HTMLElement) ||
+  !(tutorialHeading instanceof HTMLElement) ||
+  !(tutorialCopy instanceof HTMLElement) ||
+  !(tutorialFeedback instanceof HTMLElement) ||
+  !(tutorialProgress instanceof HTMLProgressElement)
+) {
+  throw new Error("Required Level 1 tutorial elements were not found.");
 }
 const hudObjectiveIndicators = new Map(
   Array.from(hudObjectiveList.querySelectorAll("li[data-objective-id]")).map(
@@ -519,6 +574,7 @@ function initialize() {
 
     if (["KeyA", "KeyD", "ArrowLeft", "ArrowRight"].includes(event.code)) {
       keys.add(event.code);
+      if (gameState.tutorial.active) gameState.tutorial.moved = true;
       return;
     }
 
@@ -527,6 +583,7 @@ function initialize() {
       if (!player.grounded) return;
       player.velocityY = JUMP_VELOCITY;
       player.grounded = false;
+      if (gameState.tutorial.active) gameState.tutorial.moved = true;
       return;
     }
 
@@ -605,11 +662,30 @@ function startLevel(level) {
     connection.flowDirection = 1;
   }
   for (const axis of gameState.symmetryAxes) {
-    axis.angle = axis.initialAngle;
-    axis.desiredAngle = axis.initialAngle;
+    const levelStartAngle =
+      level === AWAKENING_LEVEL
+        ? axis.id === "axis-west-gate"
+          ? axis.targetAngle + (9 * Math.PI) / 180
+          : axis.targetAngle
+        : axis.initialAngle;
+    axis.angle = levelStartAngle;
+    axis.desiredAngle = levelStartAngle;
   }
   gameState.selectedSymmetryAxisId = "axis-west-gate";
+  gameState.tutorial = {
+    active: level === AWAKENING_LEVEL,
+    moved: false,
+    pumped: false,
+    aligned: false,
+    pressureStepStartedAt: null,
+    pressureSeen: false,
+    tended: false,
+  };
   for (const tile of gameState.floorTiles) {
+    tile.condition =
+      level === AWAKENING_LEVEL || !UNSTABLE_FLOOR_TILE_IDS.has(tile.id)
+        ? "stable"
+        : "unstable";
     tile.state = "intact";
     tile.triggeredAt = null;
     tile.collapseAt = null;
@@ -618,24 +694,31 @@ function startLevel(level) {
   }
   updatePressureRouting();
   gameState.forges[0].temperature = 620;
+  gameState.forges[0].coolingRate =
+    level === AWAKENING_LEVEL ? 2 : 6;
   gameState.forges[0].targetTemperature = Math.min(
     gameState.forges[0].maxTemperature - 100,
-    900 + (level - 1) * 120,
+    level === AWAKENING_LEVEL ? 740 : 900 + (level - 1) * 120,
   );
   gameState.forges[0].overheatTemperature = Math.min(
     gameState.forges[0].maxTemperature,
     gameState.forges[0].targetTemperature + 180,
   );
   gameState.forges[1].temperature = 280;
+  gameState.forges[1].coolingRate =
+    level === AWAKENING_LEVEL ? 3 : 9;
   gameState.forges[1].targetTemperature = Math.min(
     gameState.forges[1].maxTemperature - 100,
-    520 + (level - 1) * 80,
+    level === AWAKENING_LEVEL ? 400 : 520 + (level - 1) * 80,
   );
   gameState.forges[1].overheatTemperature = Math.min(
     gameState.forges[1].maxTemperature,
     gameState.forges[1].targetTemperature + 180,
   );
-  gameState.timers.countdown = LEVEL_DURATION_SECONDS;
+  gameState.timers.countdown =
+    level === AWAKENING_LEVEL
+      ? AWAKENING_LEVEL_DURATION_SECONDS
+      : LEVEL_DURATION_SECONDS;
   gameState.timers.elapsed = 0;
   gameState.timers.interactionMessage = 0;
   gameState.feedback.forgePulse = 0;
@@ -700,6 +783,7 @@ function tendForge(forgeId) {
   gameState.feedback.forgePulse = 1;
   gameState.interaction.message = `${forge.label} surges to ${Math.round(forge.temperature)} C.`;
   gameState.timers.interactionMessage = 2.2;
+  if (gameState.tutorial.active) gameState.tutorial.tended = true;
   updateForgeTemperatures(0);
   updateObjectives();
 }
@@ -740,6 +824,7 @@ function activateBellows(bellowsId) {
   bellows.cooldown = 0.65;
   bellows.animationPhase = "compress";
   bellows.animationElapsed = 0;
+  if (gameState.tutorial.active) gameState.tutorial.pumped = true;
   gameState.interaction.message = `${bellows.label} compressing...`;
   gameState.timers.interactionMessage = 1.8;
 }
@@ -1084,6 +1169,75 @@ function updateObjectives() {
     gameState.interaction.message = "Forge mastered! Press Enter for the next level.";
     gameState.timers.interactionMessage = 0;
   }
+}
+
+function getTutorialInstruction() {
+  if (gameState.status === "won") {
+    return {
+      title: "Awakening complete",
+      message: "Both linked hearths are at target. Press Enter to continue.",
+      progress: 6,
+    };
+  }
+
+  const stepIndex = AWAKENING_TUTORIAL_STEPS.findIndex(
+    (step) => !gameState.tutorial[step.flag],
+  );
+  if (stepIndex !== -1) {
+    return {
+      ...AWAKENING_TUTORIAL_STEPS[stepIndex],
+      progress: stepIndex,
+    };
+  }
+
+  return {
+    title: "Step 6 of 6 · Maintain heat",
+    message:
+      "Keep both linked hearths at their HUD targets. Pump and tend with E.",
+    progress: 5,
+  };
+}
+
+function updateTutorialPanel() {
+  if (!gameState.tutorial.active) {
+    tutorialPanel.hidden = true;
+    tutorialFeedback.hidden = true;
+    return;
+  }
+
+  const westAxis = getSymmetryAxis("axis-west-gate");
+  if (westAxis && isAxisAligned(westAxis)) {
+    gameState.tutorial.aligned = true;
+  }
+  const nextStep = AWAKENING_TUTORIAL_STEPS.find(
+    (step) => !gameState.tutorial[step.flag],
+  );
+  if (nextStep?.flag === "pressureSeen") {
+    if (gameState.tutorial.pressureStepStartedAt === null) {
+      gameState.tutorial.pressureStepStartedAt = gameState.timers.elapsed;
+    }
+    const pressureReachedHearth = gameState.forges.some(
+      (forge) => getHearthPressure(forge) > 0,
+    );
+    if (
+      pressureReachedHearth &&
+      gameState.timers.elapsed - gameState.tutorial.pressureStepStartedAt >= 1.5
+    ) {
+      gameState.tutorial.pressureSeen = true;
+    }
+  }
+
+  const instruction = getTutorialInstruction();
+  tutorialPanel.hidden = false;
+  tutorialHeading.textContent = instruction.title;
+  tutorialCopy.textContent = instruction.message;
+  tutorialProgress.max = 6;
+  tutorialProgress.value = instruction.progress;
+
+  const feedback =
+    gameState.status === "playing" ? gameState.interaction.message : "";
+  tutorialFeedback.hidden = feedback.length === 0;
+  tutorialFeedback.textContent = feedback;
 }
 
 function updateGameHud() {
@@ -1442,6 +1596,7 @@ function render() {
   drawControls();
   drawStatusOverlay();
   updateGameHud();
+  updateTutorialPanel();
   updateTemperatureIndicators();
   updatePressureIndicators();
   updateSymmetryIndicators();
@@ -2152,6 +2307,8 @@ function drawPlayer() {
 }
 
 function drawControls() {
+  if (gameState.tutorial.active) return;
+
   context.fillStyle = "#c5c8dd";
   context.font = "600 16px system-ui, sans-serif";
   context.fillText("MOVE  A / D  or  \u2190 / \u2192", 28, 38);

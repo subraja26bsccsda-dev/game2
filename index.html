@@ -20,6 +20,31 @@
       >
         Your browser does not support HTML5 Canvas.
       </canvas>
+      <aside
+        id="tutorial-panel"
+        class="tutorial-panel"
+        aria-live="polite"
+        aria-atomic="true"
+        aria-labelledby="tutorial-heading"
+        hidden
+      >
+        <h2 id="tutorial-heading"></h2>
+        <p id="tutorial-copy"></p>
+        <p class="tutorial-control-help">P or Escape pauses</p>
+        <p
+          id="tutorial-feedback"
+          class="tutorial-feedback"
+          role="status"
+          aria-live="off"
+          hidden
+        ></p>
+        <progress
+          id="tutorial-progress"
+          max="6"
+          value="0"
+          aria-label="Tutorial progress"
+        ></progress>
+      </aside>
       <aside id="game-hud" class="game-hud" aria-label="Current game status">
         <div class="game-hud-topline">
           <span>LEVEL <output id="hud-level">1</output></span>
