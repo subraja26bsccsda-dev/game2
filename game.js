@@ -37,10 +37,10 @@ const BELLOWS_LAYOUT = [
   {
     id: "bellows-center",
     label: "center bellows",
-    x: 330,
-    y: 604,
+    x: 350,
+    y: 575,
     direction: 1,
-    bounds: { x: 285, y: 560, width: 170, height: 90 },
+    bounds: { x: 305, y: 540, width: 170, height: 110 },
   },
   {
     id: "bellows-east",
@@ -553,14 +553,14 @@ function render() {
   drawBackground();
   drawRoseWindow();
   drawSidePatterns();
-  drawForge();
-  drawBellows(74, 490, 1, gameState.bellows.left.pressure);
-  drawBellows(GAME_WIDTH - 74, 490, -1, gameState.bellows.right.pressure);
-
   for (const platform of PLATFORMS) {
     drawPlatform(platform.x, platform.y, platform.width);
   }
   drawPlatform(0, GROUND_Y, GAME_WIDTH);
+  drawForge();
+  for (const bellows of gameState.bellows) {
+    drawBellows(bellows);
+  }
   drawPlayer();
   drawControls();
   drawStatusHud();
@@ -754,13 +754,13 @@ function drawSidePatterns() {
   drawGear(GAME_WIDTH - 168, 412, 34, "#85604b");
 }
 
-function drawGear(centerX, centerY, radius, color) {
+function drawGear(centerX, centerY, radius, color, rotation = 0) {
   context.fillStyle = color;
   context.strokeStyle = "#1b1929";
   context.lineWidth = 5;
   context.beginPath();
   for (let i = 0; i < 24; i += 1) {
-    const angle = (i * Math.PI * 2) / 24;
+    const angle = (i * Math.PI * 2) / 24 + rotation;
     const toothRadius = i % 2 === 0 ? radius : radius * 0.8;
     const x = centerX + Math.cos(angle) * toothRadius;
     const y = centerY + Math.sin(angle) * toothRadius;
@@ -863,7 +863,11 @@ function drawForge() {
   context.fill();
 }
 
-function drawBellows(x, y, direction, pressure) {
+function drawBellows(bellows) {
+  const { x, y, direction, compression, pressure, isActive } = bellows;
+  const leftEdge = 45 + compression * 11;
+  const rightEdge = 123 - compression * 11;
+
   context.save();
   context.translate(x, y);
   context.scale(direction, 1);
@@ -876,16 +880,16 @@ function drawBellows(x, y, direction, pressure) {
   context.fillRect(38, 22, 8, 24);
   context.fillRect(124, 22, 8, 24);
 
-  context.fillStyle = "#9c5945";
-  context.strokeStyle = "#322638";
+  context.fillStyle = isActive ? "#bd704d" : "#9c5945";
+  context.strokeStyle = isActive ? "#f1c276" : "#322638";
   context.lineWidth = 4;
   context.beginPath();
-  context.moveTo(45, -19);
-  context.lineTo(101, -32);
-  context.lineTo(123, -18);
-  context.lineTo(123, 16);
-  context.lineTo(101, 30);
-  context.lineTo(45, 17);
+  context.moveTo(leftEdge, -19);
+  context.lineTo(rightEdge - 22, -32);
+  context.lineTo(rightEdge, -18);
+  context.lineTo(rightEdge, 16);
+  context.lineTo(rightEdge - 22, 30);
+  context.lineTo(leftEdge, 17);
   context.closePath();
   context.fill();
   context.stroke();
@@ -893,23 +897,29 @@ function drawBellows(x, y, direction, pressure) {
   context.strokeStyle = "#e0a461";
   context.lineWidth = 4;
   for (let rib = 0; rib < 4; rib += 1) {
-    const ribX = 57 + rib * 13;
+    const ribX = leftEdge + 12 + (rib * (rightEdge - leftEdge - 24)) / 3;
     context.beginPath();
-    context.moveTo(ribX, -22 + rib * 2);
-    context.lineTo(ribX, 20 - rib * 2);
+    context.moveTo(ribX, -21);
+    context.lineTo(ribX, 19);
     context.stroke();
   }
 
   context.fillStyle = "#47313a";
-  context.fillRect(120, -5, 30, 10);
+  context.fillRect(rightEdge - 3, -5, 30, 10);
   context.fillStyle = "#f08c50";
   context.beginPath();
-  context.moveTo(149, -5);
-  context.quadraticCurveTo(168, 0, 149, 5);
+  context.moveTo(rightEdge + 26, -5);
+  context.quadraticCurveTo(rightEdge + 45, 0, rightEdge + 26, 5);
   context.fill();
   context.restore();
 
-  drawGear(x + direction * 18, y, 34, "#a06c45");
+  drawGear(
+    x + direction * 18,
+    y,
+    34,
+    "#a06c45",
+    isActive ? bellows.animationElapsed * 12 * direction : 0,
+  );
 
   context.save();
   context.strokeStyle = "#d9a25e";
@@ -924,6 +934,12 @@ function drawBellows(x, y, direction, pressure) {
   context.fillRect(x - 4, y + 51, 52, 8);
   context.fillStyle = pressure > 65 ? "#f3c66f" : "#75d9bd";
   context.fillRect(x - 2, y + 53, 48 * (pressure / 100), 4);
+
+  context.fillStyle = isActive ? "#ffe4bd" : "#c5c8dd";
+  context.font = "600 11px system-ui, sans-serif";
+  context.textAlign = "center";
+  context.fillText(bellows.id, x, y + 72);
+  context.textAlign = "start";
 }
 
 function drawPlatform(x, y, width) {
@@ -1061,7 +1077,7 @@ function drawControls() {
 function drawStatusHud() {
   context.fillStyle = "rgba(15, 15, 29, 0.82)";
   context.beginPath();
-  context.roundRect(924, 16, 336, 160, 12);
+  context.roundRect(924, 16, 336, 190, 12);
   context.fill();
 
   context.fillStyle = "#f4c578";
@@ -1095,13 +1111,26 @@ function drawStatusHud() {
     111,
   );
   context.fillText(
-    `BELLOWS  L ${gameState.bellows.left.pressure}%  R ${gameState.bellows.right.pressure}%`,
+    `NETWORK PRESSURE ${gameState.forgeNetwork.pressure}%`,
     942,
     133,
   );
+  context.font = "600 12px system-ui, sans-serif";
+  context.fillText(
+    gameState.bellows
+      .map((bellows) => {
+        const label = bellows.id.replace("bellows-", "").toUpperCase();
+        const state = bellows.isActive ? "*" : "";
+        return `${label} ${bellows.pressure}%${state}`;
+      })
+      .join("   "),
+    942,
+    154,
+  );
   const completed = gameState.objectives.filter((objective) => objective.completed).length;
   context.fillStyle = "#9ce5d2";
-  context.fillText(`OBJECTIVES ${completed}/${gameState.objectives.length}   P PAUSE`, 942, 157);
+  context.font = "600 14px system-ui, sans-serif";
+  context.fillText(`OBJECTIVES ${completed}/${gameState.objectives.length}   P PAUSE`, 942, 180);
 }
 
 function drawStatusOverlay() {
