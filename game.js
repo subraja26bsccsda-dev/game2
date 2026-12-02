@@ -347,6 +347,37 @@ const gameState = {
   feedback: { forgePulse: 0 },
 };
 const player = gameState.player;
+const gameHud = document.getElementById("game-hud");
+const hudLevel = document.getElementById("hud-level");
+const hudScore = document.getElementById("hud-score");
+const hudTime = document.getElementById("hud-time");
+const hudHealthValue = document.getElementById("hud-health-value");
+const hudHealthMeter = document.getElementById("hud-health-meter");
+const hudObjectiveList = document.getElementById("hud-objective-list");
+const hudFloorWarning = document.getElementById("hud-floor-warning");
+if (
+  !(gameHud instanceof HTMLElement) ||
+  !(hudLevel instanceof HTMLOutputElement) ||
+  !(hudScore instanceof HTMLOutputElement) ||
+  !(hudTime instanceof HTMLOutputElement) ||
+  !(hudHealthValue instanceof HTMLOutputElement) ||
+  !(hudHealthMeter instanceof HTMLProgressElement) ||
+  !(hudObjectiveList instanceof HTMLUListElement) ||
+  !(hudFloorWarning instanceof HTMLElement)
+) {
+  throw new Error("Required game HUD elements were not found.");
+}
+const hudObjectiveIndicators = new Map(
+  Array.from(hudObjectiveList.querySelectorAll("li[data-objective-id]")).map(
+    (row) => {
+      const state = row.querySelector(".hud-objective-state");
+      if (!(row instanceof HTMLLIElement) || !(state instanceof HTMLElement)) {
+        throw new Error("An objective HUD row is missing its status element.");
+      }
+      return [row.dataset.objectiveId, { row, state }];
+    },
+  ),
+);
 const temperaturePanel = document.getElementById("temperature-panel");
 const temperatureWarning = document.getElementById("temperature-warning");
 if (
@@ -982,6 +1013,79 @@ function updateObjectives() {
   }
 }
 
+function updateGameHud() {
+  gameHud.dataset.gameState = gameState.status;
+  hudLevel.value = String(gameState.currentLevel);
+  hudScore.value = String(gameState.score);
+
+  const remainingSeconds = Math.ceil(Math.max(0, gameState.timers.countdown));
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = String(remainingSeconds % 60).padStart(2, "0");
+  hudTime.value = `${minutes}:${seconds}`;
+  hudTime.dataset.urgent = remainingSeconds < 30 ? "true" : "false";
+
+  hudHealthValue.value = `${gameState.player.health}/${gameState.player.maxHealth}`;
+  hudHealthMeter.max = gameState.player.maxHealth;
+  hudHealthMeter.value = gameState.player.health;
+  hudHealthMeter.dataset.healthState =
+    gameState.player.health <= gameState.player.maxHealth * 0.25
+      ? "critical"
+      : "normal";
+
+  for (const objective of gameState.objectives) {
+    const indicator = hudObjectiveIndicators.get(objective.id);
+    if (!indicator) {
+      throw new Error(`HUD row for objective "${objective.id}" was not found.`);
+    }
+    indicator.row.dataset.objectiveState = objective.completed
+      ? "complete"
+      : "active";
+    indicator.state.textContent = objective.completed ? "DONE" : "ACTIVE";
+  }
+
+  const activeTiles = gameState.floorTiles
+    .filter(
+      (tile) => tile.state === "cracking" || tile.state === "collapsing",
+    )
+    .sort((first, second) => first.collapseAt - second.collapseAt);
+  const nextTile = activeTiles[0];
+  if (!nextTile) {
+    hudFloorWarning.hidden = true;
+    hudFloorWarning.textContent = "";
+    hudFloorWarning.removeAttribute("aria-label");
+    return;
+  }
+
+  const tileName = nextTile.id.startsWith("floor-")
+    ? `FLOOR ${nextTile.id.slice(6)}`
+    : nextTile.id.replace("platform-", "P").replace("-tile-", " T");
+  const otherTiles = activeTiles.length - 1;
+  const additionalWarning = otherTiles > 0 ? ` · +${otherTiles} more` : "";
+  if (nextTile.state === "collapsing") {
+    hudFloorWarning.textContent = `! ${tileName} COLLAPSING${additionalWarning}`;
+    hudFloorWarning.setAttribute(
+      "aria-label",
+      `${tileName} is collapsing${otherTiles ? `, with ${otherTiles} other tiles active` : ""}.`,
+    );
+    hudFloorWarning.dataset.urgency = "critical";
+  } else {
+    const remaining = Math.max(
+      0,
+      nextTile.collapseAt - gameState.timers.elapsed,
+    );
+    hudFloorWarning.textContent =
+      `! ${tileName} ${remaining.toFixed(1)}s${additionalWarning}`;
+    hudFloorWarning.setAttribute(
+      "aria-label",
+      `${tileName} collapses in ${remaining.toFixed(1)} seconds${
+        otherTiles ? `, with ${otherTiles} other tiles active` : ""
+      }.`,
+    );
+    hudFloorWarning.dataset.urgency = remaining <= 0.5 ? "critical" : "warning";
+  }
+  hudFloorWarning.hidden = false;
+}
+
 function update(deltaTime) {
   gameState.timers.animation += deltaTime;
   gameState.feedback.forgePulse = Math.max(
@@ -1247,8 +1351,8 @@ function render() {
   }
   drawPlayer();
   drawControls();
-  drawStatusHud();
   drawStatusOverlay();
+  updateGameHud();
   updateTemperatureIndicators();
   updatePressureIndicators();
   updateSymmetryIndicators();
@@ -1981,55 +2085,6 @@ function drawControls() {
       gameState.interaction.active ? 110 : 86,
     );
   }
-}
-
-function drawStatusHud() {
-  context.fillStyle = "rgba(15, 15, 29, 0.82)";
-  context.beginPath();
-  context.roundRect(924, 16, 336, 145, 12);
-  context.fill();
-
-  context.fillStyle = "#f4c578";
-  context.font = "700 16px system-ui, sans-serif";
-  context.fillText(
-    `LEVEL ${gameState.currentLevel}    SCORE ${gameState.score}`,
-    942,
-    41,
-  );
-
-  const remainingSeconds = Math.ceil(gameState.timers.countdown);
-  const minutes = Math.floor(remainingSeconds / 60);
-  const seconds = String(remainingSeconds % 60).padStart(2, "0");
-  context.fillStyle = remainingSeconds < 30 ? "#ff8c77" : "#e4e3ef";
-  context.font = "600 14px system-ui, sans-serif";
-  context.fillText(
-    `TIME ${minutes}:${seconds}    HEALTH ${gameState.player.health}/${gameState.player.maxHealth}`,
-    942,
-    64,
-  );
-
-  context.fillText(
-    `CROWN ${Math.round(getHearthPressure(gameState.forges[0]))}%  EMBER ${Math.round(getHearthPressure(gameState.forges[1]))}%`,
-    942,
-    89,
-  );
-  context.font = "600 12px system-ui, sans-serif";
-  context.fillText(
-    gameState.bellows
-      .map((bellows) => {
-        const label = bellows.id.replace("bellows-", "").toUpperCase();
-        const state = bellows.isActive ? "*" : "";
-        const pressure = Math.round(getBellowsPressureNode(bellows)?.pressure ?? 0);
-        return `${label} ${pressure}%${state}`;
-      })
-      .join("   "),
-    942,
-    111,
-  );
-  const completed = gameState.objectives.filter((objective) => objective.completed).length;
-  context.fillStyle = "#9ce5d2";
-  context.font = "600 14px system-ui, sans-serif";
-  context.fillText(`OBJECTIVES ${completed}/${gameState.objectives.length}   P PAUSE`, 942, 133);
 }
 
 function drawStatusOverlay() {

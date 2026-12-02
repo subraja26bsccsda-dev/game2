@@ -19,6 +19,50 @@
       >
         Your browser does not support HTML5 Canvas.
       </canvas>
+      <aside id="game-hud" class="game-hud" aria-label="Current game status">
+        <div class="game-hud-topline">
+          <span>LEVEL <output id="hud-level">1</output></span>
+          <span>SCORE <output id="hud-score">0</output></span>
+        </div>
+        <div class="game-hud-metrics">
+          <span>TIME <output id="hud-time">3:00</output></span>
+          <span>HEALTH <output id="hud-health-value">100/100</output></span>
+        </div>
+        <progress
+          id="hud-health-meter"
+          max="100"
+          value="100"
+          aria-label="Player health"
+        ></progress>
+        <section class="hud-objectives" aria-labelledby="hud-objectives-heading">
+          <div class="hud-objectives-heading">
+            <h2 id="hud-objectives-heading">Objectives</h2>
+            <p
+              id="hud-floor-warning"
+              class="hud-floor-warning"
+              role="status"
+              aria-live="off"
+              hidden
+            ></p>
+          </div>
+          <ul id="hud-objective-list">
+            <li
+              data-objective-id="hearth-west"
+              data-objective-state="active"
+            >
+              <span>Heat the crown hearth</span>
+              <span class="hud-objective-state">ACTIVE</span>
+            </li>
+            <li
+              data-objective-id="hearth-east"
+              data-objective-state="active"
+            >
+              <span>Heat the ember hearth</span>
+              <span class="hud-objective-state">ACTIVE</span>
+            </li>
+          </ul>
+        </section>
+      </aside>
       <aside
         id="temperature-panel"
         class="temperature-panel"

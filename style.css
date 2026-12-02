@@ -33,10 +33,152 @@ body {
   background: #171a2b;
 }
 
+.game-hud {
+  position: absolute;
+  z-index: 2;
+  top: 1.5%;
+  right: 1.25%;
+  width: 26.25%;
+  padding: 0.8%;
+  border: 1px solid rgba(244, 197, 120, 0.42);
+  border-radius: 0.75rem;
+  background: rgba(15, 15, 29, 0.9);
+  color: #e4e3ef;
+  font: 600 clamp(0.55rem, 0.9vw, 0.85rem) / 1.25 system-ui, sans-serif;
+}
+
+.game-hud-topline,
+.game-hud-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
+}
+
+.game-hud-topline {
+  color: #f4c578;
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.game-hud-topline output,
+.game-hud-metrics output {
+  color: #ffe4bd;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-hud-metrics output[data-urgent="true"] {
+  color: #ff9382;
+}
+
+.game-hud[data-game-state="failed"] {
+  border-color: rgba(255, 104, 91, 0.8);
+}
+
+.game-hud-metrics {
+  margin-top: 0.35em;
+}
+
+.game-hud-metrics span {
+  white-space: nowrap;
+}
+
+.game-hud progress {
+  display: block;
+  width: 100%;
+  height: 0.45em;
+  margin: 0.35em 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: #39364b;
+  accent-color: #79d4a9;
+}
+
+.game-hud progress::-webkit-progress-bar {
+  border-radius: 1rem;
+  background: #39364b;
+}
+
+.game-hud progress::-webkit-progress-value {
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #79d4a9, #f3bb66);
+}
+
+.game-hud progress::-moz-progress-bar {
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #79d4a9, #f3bb66);
+}
+
+.game-hud progress[data-health-state="critical"]::-webkit-progress-value,
+.game-hud progress[data-health-state="critical"]::-moz-progress-bar {
+  background: #ff685b;
+}
+
+.hud-objectives-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+}
+
+.hud-objectives h2 {
+  margin: 0.35em 0 0.15em;
+  color: #9ce5d2;
+  font-size: 0.78em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-objectives ul {
+  display: grid;
+  gap: 0.1em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-objectives li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.hud-objectives li[data-objective-state="complete"] {
+  color: #88e8c5;
+}
+
+.hud-objective-state {
+  color: #f4c578;
+  font-size: 0.72em;
+  letter-spacing: 0.04em;
+}
+
+.hud-objectives li[data-objective-state="complete"] .hud-objective-state {
+  color: #88e8c5;
+}
+
+.hud-floor-warning {
+  min-width: 0;
+  margin: 0;
+  color: #ff9382;
+  font-size: 0.68em;
+  font-weight: 700;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-floor-warning[data-urgency="critical"] {
+  color: #ff685b;
+}
+
 .temperature-panel {
   position: absolute;
   z-index: 1;
-  top: 23.5%;
+  top: 25%;
   right: 1.25%;
   width: 26.25%;
   padding: 0.8%;
