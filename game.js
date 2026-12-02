@@ -92,19 +92,89 @@ const PRESSURE_NODE_LAYOUT = [
     capacity: 100,
   },
 ];
+const SYMMETRY_AXIS_LAYOUT = [
+  {
+    id: "axis-rose-horizontal",
+    label: "Rose horizontal",
+    shortLabel: "H",
+    x: 640,
+    y: 250,
+    length: 198,
+    targetAngle: 0,
+    initialAngle: 0,
+  },
+  {
+    id: "axis-rose-vertical",
+    label: "Rose vertical",
+    shortLabel: "V",
+    x: 640,
+    y: 250,
+    length: 198,
+    targetAngle: Math.PI / 2,
+    initialAngle: Math.PI / 2,
+  },
+  {
+    id: "axis-west-gate",
+    label: "West gate",
+    shortLabel: "WEST",
+    x: 168,
+    y: 412,
+    length: 48,
+    targetAngle: Math.PI / 2,
+    initialAngle: Math.PI / 2 + 0.18,
+  },
+  {
+    id: "axis-east-gate",
+    label: "East gate",
+    shortLabel: "EAST",
+    x: 1112,
+    y: 412,
+    length: 48,
+    targetAngle: Math.PI / 2,
+    initialAngle: Math.PI / 2 - 0.18,
+  },
+];
 const PRESSURE_CONNECTION_LAYOUT = [
-  { id: "west-feed", from: "node-west-bellows", to: "node-west-manifold" },
+  {
+    id: "west-feed",
+    from: "node-west-bellows",
+    to: "node-west-manifold",
+    axisId: "axis-west-gate",
+    route: "local",
+  },
+  {
+    id: "west-crossfeed",
+    from: "node-west-bellows",
+    to: "node-east-manifold",
+    axisId: "axis-west-gate",
+    route: "cross",
+  },
   {
     id: "center-west-feed",
     from: "node-center-bellows",
     to: "node-west-manifold",
+    route: "west",
   },
   {
     id: "center-east-feed",
     from: "node-center-bellows",
     to: "node-east-manifold",
+    route: "east",
   },
-  { id: "east-feed", from: "node-east-bellows", to: "node-east-manifold" },
+  {
+    id: "east-feed",
+    from: "node-east-bellows",
+    to: "node-east-manifold",
+    axisId: "axis-east-gate",
+    route: "local",
+  },
+  {
+    id: "east-crossfeed",
+    from: "node-east-bellows",
+    to: "node-west-manifold",
+    axisId: "axis-east-gate",
+    route: "cross",
+  },
   {
     id: "manifold-crossflow",
     from: "node-west-manifold",
@@ -212,17 +282,19 @@ const gameState = {
     connections: PRESSURE_CONNECTION_LAYOUT.map((connection) => ({
       ...connection,
       flowRate: 60,
+      baseFlowRate: 60,
+      routingShare: 1,
       flowAmount: 0,
       flowDirection: 1,
     })),
     connectedForgeIds: ["hearth-west", "hearth-east"],
   },
-  symmetryAxes: [
-    { x: 640, y: 250, angle: 0 },
-    { x: 640, y: 250, angle: Math.PI / 2 },
-    { x: 168, y: 412, angle: Math.PI / 2 },
-    { x: 1112, y: 412, angle: Math.PI / 2 },
-  ],
+  symmetryAxes: SYMMETRY_AXIS_LAYOUT.map((axis) => ({
+    ...axis,
+    angle: axis.initialAngle,
+    desiredAngle: axis.initialAngle,
+  })),
+  selectedSymmetryAxisId: "axis-west-gate",
   floorTiles: [
     ...PLATFORMS.map((platform, index) => ({
       id: `platform-${index + 1}`,
@@ -298,6 +370,22 @@ const pressureConnectionIndicators = gameState.forgeNetwork.connections.map(
     return { connection, edge };
   },
 );
+const symmetryAxisIndicators = gameState.symmetryAxes.map((axis, index) => {
+  const button = document.getElementById(`symmetry-${axis.id}`);
+  const name = document.getElementById(`symmetry-name-${axis.id}`);
+  const angle = document.getElementById(`symmetry-angle-${axis.id}`);
+  const status = document.getElementById(`symmetry-status-${axis.id}`);
+  if (
+    !(button instanceof HTMLButtonElement) ||
+    !(name instanceof HTMLElement) ||
+    !(angle instanceof HTMLElement) ||
+    !(status instanceof HTMLElement)
+  ) {
+    throw new Error(`Symmetry-axis indicators for "${axis.id}" were not found.`);
+  }
+  button.addEventListener("click", () => selectSymmetryAxis(axis.id));
+  return { axis, index, button, name, angle, status };
+});
 
 let previousFrameTime = 0;
 
@@ -308,6 +396,9 @@ function initialize() {
   window.addEventListener("keydown", (event) => {
     if (
       ["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "Escape"].includes(
+        event.code,
+      ) ||
+      ["KeyQ", "KeyT", "Digit1", "Digit2", "Digit3", "Digit4"].includes(
         event.code,
       )
     ) {
@@ -334,6 +425,22 @@ function initialize() {
     }
 
     if (gameState.status !== "playing") return;
+
+    const axisIndex = Number(event.code.slice(-1)) - 1;
+    if (
+      !event.repeat &&
+      event.code.startsWith("Digit") &&
+      axisIndex >= 0 &&
+      axisIndex < gameState.symmetryAxes.length
+    ) {
+      selectSymmetryAxis(gameState.symmetryAxes[axisIndex].id);
+      return;
+    }
+
+    if (!event.repeat && ["KeyQ", "KeyT"].includes(event.code)) {
+      rotateSelectedSymmetryAxis(event.code === "KeyQ" ? -1 : 1);
+      return;
+    }
 
     keys.add(event.code);
     if (
@@ -378,6 +485,12 @@ function startLevel(level) {
     connection.flowAmount = 0;
     connection.flowDirection = 1;
   }
+  for (const axis of gameState.symmetryAxes) {
+    axis.angle = axis.initialAngle;
+    axis.desiredAngle = axis.initialAngle;
+  }
+  gameState.selectedSymmetryAxisId = "axis-west-gate";
+  updatePressureRouting();
   gameState.forges[0].temperature = 620;
   gameState.forges[0].targetTemperature = Math.min(
     gameState.forges[0].maxTemperature - 100,
@@ -549,6 +662,52 @@ function getPressureNode(nodeId) {
   return gameState.forgeNetwork.nodes.find((node) => node.id === nodeId) ?? null;
 }
 
+function getSymmetryAxis(axisId) {
+  return gameState.symmetryAxes.find((axis) => axis.id === axisId) ?? null;
+}
+
+function selectSymmetryAxis(axisId) {
+  if (!getSymmetryAxis(axisId)) return;
+  gameState.selectedSymmetryAxisId = axisId;
+}
+
+function rotateSelectedSymmetryAxis(direction) {
+  const axis = getSymmetryAxis(gameState.selectedSymmetryAxisId);
+  if (!axis || !Number.isFinite(direction) || direction === 0) return;
+  axis.desiredAngle = normalizeAxisAngle(
+    axis.desiredAngle + Math.sign(direction) * (5 * Math.PI) / 180,
+  );
+}
+
+function normalizeAxisAngle(angle) {
+  return ((angle % Math.PI) + Math.PI) % Math.PI;
+}
+
+function getAxisAlignmentError(axis) {
+  return getAxisAngleDelta(axis.angle, axis.targetAngle);
+}
+
+function getAxisAngleDelta(angle, targetAngle) {
+  const error = normalizeAxisAngle(angle - targetAngle);
+  return error > Math.PI / 2 ? error - Math.PI : error;
+}
+
+function isAxisAligned(axis) {
+  return Math.abs(getAxisAlignmentError(axis)) <= (5 * Math.PI) / 180;
+}
+
+function updateSymmetryAxes(deltaTime) {
+  const maxRotation = 2.8 * deltaTime;
+  for (const axis of gameState.symmetryAxes) {
+    const difference = getAxisAngleDelta(axis.desiredAngle, axis.angle);
+    const step = Math.max(-maxRotation, Math.min(maxRotation, difference));
+    axis.angle = normalizeAxisAngle(axis.angle + step);
+    if (Math.abs(difference) <= maxRotation) {
+      axis.angle = axis.desiredAngle;
+    }
+  }
+}
+
 function getBellowsPressureNode(bellows) {
   return gameState.forgeNetwork.nodes.find(
     (node) => node.type === "bellows" && node.bellowsId === bellows.id,
@@ -573,6 +732,7 @@ function consumeForgePressure(nodeId, amount) {
 }
 
 function updatePressureNetwork(deltaTime) {
+  updatePressureRouting();
   const elapsed = Number.isFinite(deltaTime) ? Math.max(0, deltaTime) : 0;
   for (const node of gameState.forgeNetwork.nodes) {
     node.pressure = clampPressure(node.pressure, node.capacity);
@@ -621,6 +781,59 @@ function updatePressureNetwork(deltaTime) {
     );
     connection.flowAmount = transferable;
   }
+}
+
+function updatePressureRouting() {
+  const westAxis = getSymmetryAxis("axis-west-gate");
+  const eastAxis = getSymmetryAxis("axis-east-gate");
+  const horizontalAxis = getSymmetryAxis("axis-rose-horizontal");
+  const verticalAxis = getSymmetryAxis("axis-rose-vertical");
+  if (!westAxis || !eastAxis || !horizontalAxis || !verticalAxis) {
+    throw new Error("The forge pressure network requires all four symmetry axes.");
+  }
+
+  const westError = getAxisAlignmentError(westAxis);
+  const eastError = getAxisAlignmentError(eastAxis);
+  const westCrossShare = Math.sin(Math.abs(westError)) ** 2;
+  const eastCrossShare = Math.sin(Math.abs(eastError)) ** 2;
+  const sideEfficiency = (error) =>
+    1 - 0.65 * (Math.abs(error) / (Math.PI / 2));
+  setPressureRoute("west-feed", 1 - westCrossShare, sideEfficiency(westError));
+  setPressureRoute("west-crossfeed", westCrossShare, sideEfficiency(westError));
+  setPressureRoute("east-feed", 1 - eastCrossShare, sideEfficiency(eastError));
+  setPressureRoute("east-crossfeed", eastCrossShare, sideEfficiency(eastError));
+
+  const horizontalError = getAxisAlignmentError(horizontalAxis);
+  const verticalError = getAxisAlignmentError(verticalAxis);
+  const westShare = Math.max(
+    0,
+    Math.min(
+      1,
+      0.5 +
+        0.25 * Math.sin(horizontalError) -
+        0.25 * Math.sin(verticalError),
+    ),
+  );
+  const roseEfficiency = Math.max(
+    0.25,
+    1 -
+      0.65 *
+        ((Math.abs(horizontalError) + Math.abs(verticalError)) / Math.PI),
+  );
+  setPressureRoute("center-west-feed", westShare, roseEfficiency);
+  setPressureRoute("center-east-feed", 1 - westShare, roseEfficiency);
+}
+
+function setPressureRoute(connectionId, share, efficiency) {
+  const connection = gameState.forgeNetwork.connections.find(
+    (item) => item.id === connectionId,
+  );
+  if (!connection) {
+    throw new Error(`Pressure route "${connectionId}" was not found.`);
+  }
+  connection.routingShare = Math.max(0, Math.min(1, share));
+  connection.flowRate =
+    connection.baseFlowRate * connection.routingShare * efficiency;
 }
 
 function updateForgeTemperatures(deltaTime) {
@@ -684,6 +897,7 @@ function updatePressureIndicators() {
     const { connection, edge } = indicator;
     const flowing = connection.flowAmount > 0.01;
     edge.classList.toggle("is-flowing", flowing);
+    edge.classList.toggle("is-routed", connection.routingShare > 0.01);
     edge.dataset.flowDirection = String(connection.flowDirection);
   }
 
@@ -697,6 +911,28 @@ function updatePressureIndicators() {
     "aria-label",
     `Pressure network. ${hearthPressures}.`,
   );
+}
+
+function updateSymmetryIndicators() {
+  for (const indicator of symmetryAxisIndicators) {
+    const { axis, index, button, name, angle, status } = indicator;
+    const aligned = isAxisAligned(axis);
+    const degrees = Math.round((normalizeAxisAngle(axis.angle) * 180) / Math.PI);
+    button.dataset.alignment = aligned ? "aligned" : "misaligned";
+    name.textContent = `${index + 1} ${axis.shortLabel}`;
+    button.setAttribute(
+      "aria-pressed",
+      String(gameState.selectedSymmetryAxisId === axis.id),
+    );
+    button.setAttribute(
+      "aria-label",
+      `${index + 1}: ${axis.label}, ${degrees} degrees, ${
+        aligned ? "aligned" : "misaligned"
+      }`,
+    );
+    angle.textContent = `${degrees}°`;
+    status.textContent = aligned ? "ALIGNED" : "MISALIGNED";
+  }
 }
 
 function updateObjectives() {
@@ -721,6 +957,7 @@ function update(deltaTime) {
   );
   if (gameState.status !== "playing") return;
 
+  updateSymmetryAxes(deltaTime);
   gameState.timers.countdown = Math.max(0, gameState.timers.countdown - deltaTime);
   gameState.timers.interactionMessage = Math.max(
     0,
@@ -915,6 +1152,7 @@ function render() {
   drawStatusOverlay();
   updateTemperatureIndicators();
   updatePressureIndicators();
+  updateSymmetryIndicators();
 }
 
 function drawBackground() {
@@ -1025,6 +1263,8 @@ function drawRoseWindow() {
     context.fill();
   }
 
+  drawSymmetryAxes();
+
   const heart = context.createRadialGradient(centerX, centerY, 3, centerX, centerY, 56);
   heart.addColorStop(0, "#ffe09a");
   heart.addColorStop(0.35, "#cb664e");
@@ -1041,6 +1281,38 @@ function drawRoseWindow() {
   context.beginPath();
   context.arc(centerX, centerY, 13, 0, Math.PI * 2);
   context.fill();
+}
+
+function drawSymmetryAxes() {
+  for (const axis of gameState.symmetryAxes) {
+    const aligned = isAxisAligned(axis);
+    const selected = gameState.selectedSymmetryAxisId === axis.id;
+    const color = aligned ? "#88e8c5" : "#ff9277";
+    context.save();
+    context.translate(axis.x, axis.y);
+    context.rotate(axis.angle);
+    context.strokeStyle = color;
+    context.lineWidth = selected ? 3 : 2;
+    context.lineCap = "round";
+    context.shadowColor = color;
+    context.shadowBlur = selected ? 10 : 4;
+    context.setLineDash(selected ? [] : [7, 6]);
+    context.beginPath();
+    context.moveTo(-axis.length, 0);
+    context.lineTo(axis.length, 0);
+    context.stroke();
+    context.setLineDash([]);
+
+    context.fillStyle = color;
+    context.beginPath();
+    context.arc(0, 0, selected ? 5 : 3, 0, Math.PI * 2);
+    context.fill();
+    context.font = "700 14px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(aligned ? "•" : "!", axis.length + 12, -9);
+    context.restore();
+  }
 }
 
 function drawGlassWedge(centerX, centerY, innerRadius, outerRadius, start, end, color) {

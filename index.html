@@ -73,6 +73,57 @@
         aria-label="Forge pressure network"
       >
         <h2>Pressure flow</h2>
+        <div
+          class="symmetry-axis-controls"
+          role="group"
+          aria-label="Symmetry axes. Select with keys 1 to 4, rotate with Q and T."
+        >
+          <button
+            id="symmetry-axis-rose-horizontal"
+            class="symmetry-axis-indicator"
+            type="button"
+            data-alignment="aligned"
+            aria-pressed="false"
+          >
+            <span id="symmetry-name-axis-rose-horizontal" class="symmetry-axis-name">1 H</span>
+            <span id="symmetry-angle-axis-rose-horizontal" class="symmetry-axis-angle">0°</span>
+            <span id="symmetry-status-axis-rose-horizontal" class="symmetry-axis-status">ALIGNED</span>
+          </button>
+          <button
+            id="symmetry-axis-rose-vertical"
+            class="symmetry-axis-indicator"
+            type="button"
+            data-alignment="aligned"
+            aria-pressed="false"
+          >
+            <span id="symmetry-name-axis-rose-vertical" class="symmetry-axis-name">2 V</span>
+            <span id="symmetry-angle-axis-rose-vertical" class="symmetry-axis-angle">90°</span>
+            <span id="symmetry-status-axis-rose-vertical" class="symmetry-axis-status">ALIGNED</span>
+          </button>
+          <button
+            id="symmetry-axis-west-gate"
+            class="symmetry-axis-indicator"
+            type="button"
+            data-alignment="misaligned"
+            aria-pressed="true"
+          >
+            <span id="symmetry-name-axis-west-gate" class="symmetry-axis-name">3 WEST</span>
+            <span id="symmetry-angle-axis-west-gate" class="symmetry-axis-angle">100°</span>
+            <span id="symmetry-status-axis-west-gate" class="symmetry-axis-status">MISALIGNED</span>
+          </button>
+          <button
+            id="symmetry-axis-east-gate"
+            class="symmetry-axis-indicator"
+            type="button"
+            data-alignment="misaligned"
+            aria-pressed="false"
+          >
+            <span id="symmetry-name-axis-east-gate" class="symmetry-axis-name">4 EAST</span>
+            <span id="symmetry-angle-axis-east-gate" class="symmetry-axis-angle">79°</span>
+            <span id="symmetry-status-axis-east-gate" class="symmetry-axis-status">MISALIGNED</span>
+          </button>
+        </div>
+        <p class="symmetry-axis-help">1–4 select · Q/T rotate · realign for full flow</p>
         <svg
           class="pressure-network-diagram"
           viewBox="0 0 320 128"
@@ -86,6 +137,14 @@
             y1="18"
             x2="137"
             y2="18"
+          ></line>
+          <line
+            id="pressure-edge-west-crossfeed"
+            class="network-edge network-edge-redirect"
+            x1="33"
+            y1="18"
+            x2="137"
+            y2="98"
           ></line>
           <line
             id="pressure-edge-center-west-feed"
@@ -110,6 +169,14 @@
             y1="98"
             x2="137"
             y2="98"
+          ></line>
+          <line
+            id="pressure-edge-east-crossfeed"
+            class="network-edge network-edge-redirect"
+            x1="33"
+            y1="98"
+            x2="137"
+            y2="18"
           ></line>
           <line
             id="pressure-edge-manifold-crossflow"
