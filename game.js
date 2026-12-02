@@ -25,24 +25,45 @@ const SOLID_COLLIDERS = [
   { x: -PLAYER_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
   { x: GAME_WIDTH, y: 0, width: PLAYER_WIDTH, height: GAME_HEIGHT },
 ];
+const BELLOWS_LAYOUT = [
+  {
+    id: "bellows-west",
+    label: "west bellows",
+    x: 74,
+    y: 490,
+    direction: 1,
+    bounds: { x: 30, y: 480, width: 240, height: 170 },
+  },
+  {
+    id: "bellows-center",
+    label: "center bellows",
+    x: 330,
+    y: 604,
+    direction: 1,
+    bounds: { x: 285, y: 560, width: 170, height: 90 },
+  },
+  {
+    id: "bellows-east",
+    label: "east bellows",
+    x: GAME_WIDTH - 74,
+    y: 490,
+    direction: -1,
+    bounds: { x: 1010, y: 480, width: 240, height: 170 },
+  },
+];
 const INTERACTABLES = [
   {
+    id: "forge",
     label: "forge",
     type: "forge",
     bounds: { x: 475, y: 548, width: 330, height: 102 },
   },
-  {
-    label: "left bellows",
+  ...BELLOWS_LAYOUT.map(({ id, label, bounds }) => ({
+    id,
+    label,
     type: "bellows",
-    side: "left",
-    bounds: { x: 30, y: 480, width: 240, height: 170 },
-  },
-  {
-    label: "right bellows",
-    type: "bellows",
-    side: "right",
-    bounds: { x: 1010, y: 480, width: 240, height: 170 },
-  },
+    bounds,
+  })),
 ];
 
 const canvas = document.getElementById("game-canvas");
@@ -77,9 +98,20 @@ const gameState = {
     { id: "hearth", label: "Hearth", temperature: 620, targetTemperature: 900 },
     { id: "anvil", label: "Anvil", temperature: 280, targetTemperature: 520 },
   ],
-  bellows: {
-    left: { pressure: 0, maxPressure: 100 },
-    right: { pressure: 0, maxPressure: 100 },
+  bellows: BELLOWS_LAYOUT.map((bellows) => ({
+    ...bellows,
+    pressure: 0,
+    maxPressure: 100,
+    isActive: false,
+    cooldown: 0,
+    compression: 0,
+    animationPhase: "idle",
+    animationElapsed: 0,
+  })),
+  forgeNetwork: {
+    pressure: 0,
+    maxPressure: 100,
+    connectedBellowsIds: BELLOWS_LAYOUT.map((bellows) => bellows.id),
   },
   symmetryAxes: [
     { x: 640, y: 250, angle: 0 },
@@ -181,8 +213,15 @@ function startLevel(level) {
   gameState.player.facing = 1;
   gameState.player.grounded = true;
   gameState.player.health = gameState.player.maxHealth;
-  gameState.bellows.left.pressure = 0;
-  gameState.bellows.right.pressure = 0;
+  for (const bellows of gameState.bellows) {
+    bellows.pressure = 0;
+    bellows.isActive = false;
+    bellows.cooldown = 0;
+    bellows.compression = 0;
+    bellows.animationPhase = "idle";
+    bellows.animationElapsed = 0;
+  }
+  gameState.forgeNetwork.pressure = 0;
   gameState.forges[0].temperature = 620;
   gameState.forges[0].targetTemperature = 900 + (level - 1) * 120;
   gameState.forges[1].temperature = 280;
@@ -202,24 +241,11 @@ function startLevel(level) {
 
 function interactWith(interactable) {
   if (interactable.type === "bellows") {
-    const bellows = gameState.bellows[interactable.side];
-    const previousPressure = bellows.pressure;
-    bellows.pressure = Math.min(bellows.maxPressure, bellows.pressure + 35);
-    if (bellows.pressure > previousPressure) {
-      gameState.score += 5;
-      gameState.interaction.message = `${interactable.label} pressure: ${bellows.pressure}%`;
-      gameState.timers.interactionMessage = 2.2;
-    } else {
-      gameState.interaction.message = `${interactable.label} is fully pressurized.`;
-      gameState.timers.interactionMessage = 2.2;
-    }
+    activateBellows(interactable.id);
     return;
   }
 
-  const pressure = Math.max(
-    gameState.bellows.left.pressure,
-    gameState.bellows.right.pressure,
-  );
+  const pressure = gameState.forgeNetwork.pressure;
   if (pressure < 20) {
     gameState.interaction.message = "Pump a bellows before tending the forge.";
     gameState.timers.interactionMessage = 2.2;
@@ -233,19 +259,102 @@ function interactWith(interactable) {
       forge.temperature + temperatureIncrease,
     );
   }
-  gameState.bellows.left.pressure = Math.max(
-    0,
-    gameState.bellows.left.pressure - 12,
-  );
-  gameState.bellows.right.pressure = Math.max(
-    0,
-    gameState.bellows.right.pressure - 12,
-  );
+  consumeForgePressure(12);
   gameState.score += 10;
   gameState.feedback.forgePulse = 1;
   gameState.interaction.message = "The forge roars to life!";
   gameState.timers.interactionMessage = 2.2;
   updateObjectives();
+}
+
+function activateBellows(bellowsId) {
+  const bellows = gameState.bellows.find((item) => item.id === bellowsId);
+  if (
+    gameState.status !== "playing" ||
+    !bellows ||
+    !gameState.forgeNetwork.connectedBellowsIds.includes(bellowsId) ||
+    !INTERACTABLES.some(
+      (item) =>
+        item.id === bellowsId &&
+        item.type === "bellows" &&
+        intersectsAABB(playerBounds(), item.bounds),
+    )
+  ) {
+    return;
+  }
+
+  if (bellows.isActive || bellows.cooldown > 0) {
+    gameState.interaction.message = `${bellows.label} is resetting.`;
+    gameState.timers.interactionMessage = 1.4;
+    return;
+  }
+
+  if (
+    bellows.pressure >= bellows.maxPressure ||
+    gameState.forgeNetwork.pressure >= gameState.forgeNetwork.maxPressure
+  ) {
+    gameState.interaction.message = "The forge network is fully pressurized.";
+    gameState.timers.interactionMessage = 1.8;
+    return;
+  }
+
+  bellows.isActive = true;
+  bellows.cooldown = 0.65;
+  bellows.animationPhase = "compress";
+  bellows.animationElapsed = 0;
+  gameState.interaction.message = `${bellows.label} compressing...`;
+  gameState.timers.interactionMessage = 1.8;
+}
+
+function updateBellows(deltaTime) {
+  for (const bellows of gameState.bellows) {
+    bellows.cooldown = Math.max(0, bellows.cooldown - deltaTime);
+    if (bellows.animationPhase === "idle") continue;
+
+    bellows.animationElapsed += deltaTime;
+    if (bellows.animationPhase === "compress") {
+      bellows.compression = Math.min(1, bellows.animationElapsed / 0.16);
+      if (bellows.animationElapsed >= 0.16) {
+        const availableCapacity = Math.min(
+          gameState.forgeNetwork.maxPressure - gameState.forgeNetwork.pressure,
+          bellows.maxPressure - bellows.pressure,
+        );
+        const generatedPressure = Math.max(0, Math.min(30, availableCapacity));
+        bellows.pressure += generatedPressure;
+        gameState.forgeNetwork.pressure += generatedPressure;
+        if (generatedPressure > 0) {
+          gameState.score += Math.floor(generatedPressure / 10);
+          gameState.interaction.message =
+            `${bellows.label} sent ${generatedPressure}% pressure to the forge.`;
+          gameState.timers.interactionMessage = 1.8;
+        }
+        bellows.animationPhase = "expand";
+        bellows.animationElapsed -= 0.16;
+      }
+    } else {
+      bellows.compression = Math.max(0, 1 - bellows.animationElapsed / 0.32);
+      if (bellows.animationElapsed >= 0.32) {
+        bellows.animationPhase = "idle";
+        bellows.animationElapsed = 0;
+        bellows.compression = 0;
+        bellows.isActive = false;
+      }
+    }
+  }
+}
+
+function consumeForgePressure(amount) {
+  let remainingPressure = Math.min(amount, gameState.forgeNetwork.pressure);
+  for (const bellows of gameState.bellows) {
+    const consumed = Math.min(remainingPressure, bellows.pressure);
+    bellows.pressure -= consumed;
+    remainingPressure -= consumed;
+    if (remainingPressure === 0) break;
+  }
+  gameState.forgeNetwork.pressure = Math.max(
+    0,
+    gameState.forgeNetwork.pressure - amount,
+  );
 }
 
 function updateObjectives() {
@@ -281,6 +390,7 @@ function update(deltaTime) {
     gameState.interaction.message = "Time ran out. Press R to retry this level.";
     return;
   }
+  updateBellows(deltaTime);
 
   const moveLeft = keys.has("KeyA") || keys.has("ArrowLeft");
   const moveRight = keys.has("KeyD") || keys.has("ArrowRight");
